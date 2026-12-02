@@ -203,7 +203,8 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    "enable_signup": true,
+    // HomeOS: members are created by the seed script only; there is no sign-up.
+    "enable_signup": false,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
@@ -463,6 +464,13 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  // HomeOS: `login` runs before the member has a session, so it can't require a user JWT.
+  "functions": {
+    "login": {
+      "verify_jwt": false
+    }
   },
 
   "analytics": {
