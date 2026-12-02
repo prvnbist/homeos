@@ -1,0 +1,28 @@
+{
+  "about": "amount = (2*qty*rate + scale) / (2*scale), integer division: rounds half up for non-negative inputs. Proration uses the same formula with qty = days and scale = days in the cycle.",
+  "amount": [
+    { "qty": 1500, "rate_paise": 6850, "unit_scale": 1000, "amount_paise": 10275, "working": "1.5 L x Rs 68.50 = Rs 102.75 exactly; (20550000 + 1000) / 2000 = 10275" },
+    { "qty": 1, "rate_paise": 500, "unit_scale": 1000, "amount_paise": 1, "working": "0.5 paise exactly half rounds up; (1000 + 1000) / 2000 = 1" },
+    { "qty": 1, "rate_paise": 499, "unit_scale": 1000, "amount_paise": 0, "working": "0.499 paise rounds down; (998 + 1000) / 2000 = 0" },
+    { "qty": 250, "rate_paise": 6850, "unit_scale": 1000, "amount_paise": 1713, "working": "250 ml x Rs 68.50 = 1712.5 paise, half up; (3425000 + 1000) / 2000 = 1713" },
+    { "qty": 12, "rate_paise": 1000, "unit_scale": 1, "amount_paise": 12000, "working": "12 clothes x Rs 10; (24000 + 1) / 2 = 12000" },
+    { "qty": 0, "rate_paise": 6850, "unit_scale": 1000, "amount_paise": 0, "working": "nothing delivered; 1000 / 2000 = 0" },
+    { "qty": 500, "rate_paise": 4999, "unit_scale": 1000, "amount_paise": 2500, "working": "500 g x Rs 49.99/kg = 2499.5 paise, half up; (4999000 + 1000) / 2000 = 2500" },
+    { "qty": 1750, "rate_paise": 6833, "unit_scale": 1000, "amount_paise": 11958, "working": "1.75 L x Rs 68.33 = 11957.75 paise; (23915500 + 1000) / 2000 = 11958" },
+    { "qty": 3, "rate_paise": 1, "unit_scale": 2, "amount_paise": 2, "working": "1.5 paise half up; (6 + 2) / 4 = 2" },
+    { "qty": 1, "rate_paise": 1, "unit_scale": 3, "amount_paise": 0, "working": "0.333 paise; (2 + 3) / 6 = 0" },
+    { "qty": 2, "rate_paise": 1, "unit_scale": 3, "amount_paise": 1, "working": "0.667 paise; (4 + 3) / 6 = 1" },
+    { "qty": 1000000, "rate_paise": 10000000, "unit_scale": 1000, "amount_paise": 10000000000, "working": "1000 L x Rs 1,00,000 = Rs 10 crore, checks 64-bit headroom; (2e13 + 1000) / 2000 = 1e10" }
+  ],
+  "prorate": [
+    { "rate_paise": 450000, "days": 16, "cycle_days": 30, "amount_paise": 240000, "working": "Rs 4,500 x 16/30 = Rs 2,400 exactly" },
+    { "rate_paise": 450000, "days": 15, "cycle_days": 31, "amount_paise": 217742, "working": "6750000 / 31 = 217741.94; (13500000 + 31) / 62 = 217742" },
+    { "rate_paise": 450000, "days": 16, "cycle_days": 31, "amount_paise": 232258, "working": "7200000 / 31 = 232258.06; (14400000 + 31) / 62 = 232258" },
+    { "rate_paise": 500000, "days": 16, "cycle_days": 31, "amount_paise": 258065, "working": "8000000 / 31 = 258064.52; (16000000 + 31) / 62 = 258065" },
+    { "rate_paise": 149900, "days": 90, "cycle_days": 365, "amount_paise": 36962, "working": "13491000 / 365 = 36961.64; (26982000 + 365) / 730 = 36962" },
+    { "rate_paise": 64900, "days": 10, "cycle_days": 30, "amount_paise": 21633, "working": "649000 / 30 = 21633.33; (1298000 + 30) / 60 = 21633" },
+    { "rate_paise": 29900, "days": 20, "cycle_days": 31, "amount_paise": 19290, "working": "598000 / 31 = 19290.32; (1196000 + 31) / 62 = 19290" },
+    { "rate_paise": 1, "days": 1, "cycle_days": 2, "amount_paise": 1, "working": "half a paisa rounds up; (2 + 2) / 4 = 1" },
+    { "rate_paise": 149900, "days": 365, "cycle_days": 365, "amount_paise": 149900, "working": "a whole cycle is the full rate" }
+  ]
+}

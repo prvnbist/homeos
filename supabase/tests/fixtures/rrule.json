@@ -1,0 +1,174 @@
+{
+  "about": "Occurrence dates of a schedule's rrule within a month. 'from' is the schedule version's effective_from and 'until' the day before the next version (or ends_on); both only limit which dates count and never move the anchor, which is always the rrule's own DTSTART. Weeks start on Monday. A month day past the end of a month falls on its last day (RFC 5545 would skip it).",
+  "valid": [
+    {
+      "name": "every other day",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY;INTERVAL=2",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-01", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-11", "2026-11-13", "2026-11-15", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-25", "2026-11-27", "2026-11-29"] }
+      ],
+      "working": "odd days from 1 Nov"
+    },
+    {
+      "name": "daily on weekends only",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY;BYDAY=SA,SU",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-01", "2026-11-07", "2026-11-08", "2026-11-14", "2026-11-15", "2026-11-21", "2026-11-22", "2026-11-28", "2026-11-29"] }
+      ],
+      "working": "1 Nov 2026 is a Sunday"
+    },
+    {
+      "name": "daily, cut off by until",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY",
+      "until": "2026-11-03",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-01", "2026-11-02", "2026-11-03"] }
+      ],
+      "working": "until is inclusive"
+    },
+    {
+      "name": "maid, six days a week",
+      "rrule": "DTSTART:20261001\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-30"] }
+      ],
+      "working": "every day but Sundays (1, 8, 15, 22, 29 Nov): 25 days"
+    },
+    {
+      "name": "every other Saturday",
+      "rrule": "DTSTART:20261107\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-07", "2026-11-21"] },
+        { "month": "2026-12-01", "dates": ["2026-12-05", "2026-12-19"] }
+      ],
+      "working": "weeks 0, 2, 4, 6 counted from the week of 7 Nov"
+    },
+    {
+      "name": "every other week, Monday and Sunday, starting mid-week",
+      "rrule": "DTSTART:20261104\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-08", "2026-11-16", "2026-11-22", "2026-11-30"] }
+      ],
+      "working": "week 0 is Mon 2 - Sun 8 Nov; Mon 2 Nov is before DTSTART (Wed 4), so only Sun 8. Week 2 is 16-22 Nov, week 4 starts Mon 30 Nov"
+    },
+    {
+      "name": "monthly on the 31st falls on the last day of shorter months",
+      "rrule": "DTSTART:20260131\nRRULE:FREQ=MONTHLY",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-30"] },
+        { "month": "2026-12-01", "dates": ["2026-12-31"] },
+        { "month": "2027-02-01", "dates": ["2027-02-28"] }
+      ],
+      "working": "day 31 from DTSTART, capped at the month's length"
+    },
+    {
+      "name": "monthly on the 1st and 15th",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1,15",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-01", "2026-11-15"] }
+      ],
+      "working": "two days a month"
+    },
+    {
+      "name": "monthly on the last day",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=-1",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-30"] },
+        { "month": "2027-02-01", "dates": ["2027-02-28"] }
+      ],
+      "working": "-1 counts from the end"
+    },
+    {
+      "name": "monthly days past the end collapse into one",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=28,30",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-28", "2026-11-30"] },
+        { "month": "2027-02-01", "dates": ["2027-02-28"] }
+      ],
+      "working": "in February 30 caps to 28, which is already there"
+    },
+    {
+      "name": "every other month, third-last day",
+      "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-3",
+      "expect": [
+        { "month": "2026-11-01", "dates": ["2026-11-28"] },
+        { "month": "2026-12-01", "dates": [] },
+        { "month": "2027-01-01", "dates": ["2027-01-29"] }
+      ],
+      "working": "30 - 3 + 1 = 28 Nov; December is an off month; 31 - 3 + 1 = 29 Jan"
+    },
+    {
+      "name": "every 3 months, schedule version starts on a non-renewal day",
+      "rrule": "DTSTART:20260810\nRRULE:FREQ=MONTHLY;INTERVAL=3",
+      "from": "2026-10-01",
+      "expect": [
+        { "month": "2026-08-01", "dates": [] },
+        { "month": "2026-10-01", "dates": [] },
+        { "month": "2026-11-01", "dates": ["2026-11-10"] },
+        { "month": "2026-12-01", "dates": [] },
+        { "month": "2027-02-01", "dates": ["2027-02-10"] }
+      ],
+      "working": "renewals stay on the 10th of Aug, Nov, Feb, May (from DTSTART). The version starts 1 Oct, which removes 10 Aug but does not move the cycle to Oct/Jan"
+    },
+    {
+      "name": "yearly, schedule version starts on a non-renewal day",
+      "rrule": "DTSTART:20261115\nRRULE:FREQ=YEARLY",
+      "from": "2027-03-04",
+      "expect": [
+        { "month": "2026-11-01", "dates": [] },
+        { "month": "2027-03-01", "dates": [] },
+        { "month": "2027-11-01", "dates": ["2027-11-15"] }
+      ],
+      "working": "renews every 15 Nov; the version from 4 Mar 2027 drops 15 Nov 2026 and does not renew on 4 Mar"
+    },
+    {
+      "name": "yearly on 29 February",
+      "rrule": "DTSTART:20240229\nRRULE:FREQ=YEARLY",
+      "expect": [
+        { "month": "2027-02-01", "dates": ["2027-02-28"] },
+        { "month": "2028-02-01", "dates": ["2028-02-29"] }
+      ],
+      "working": "non-leap years fall on 28 Feb"
+    },
+    {
+      "name": "every two years",
+      "rrule": "DTSTART:20250310\nRRULE:FREQ=YEARLY;INTERVAL=2",
+      "expect": [
+        { "month": "2026-03-01", "dates": [] },
+        { "month": "2027-03-01", "dates": ["2027-03-10"] }
+      ],
+      "working": "2025, 2027, 2029"
+    },
+    {
+      "name": "nothing before DTSTART",
+      "rrule": "DTSTART:20261215\nRRULE:FREQ=MONTHLY",
+      "expect": [
+        { "month": "2026-11-01", "dates": [] },
+        { "month": "2026-12-01", "dates": ["2026-12-15"] }
+      ],
+      "working": "starts 15 Dec"
+    }
+  ],
+  "invalid": [
+    { "rrule": "", "why": "empty" },
+    { "rrule": "RRULE:FREQ=WEEKLY", "why": "no DTSTART" },
+    { "rrule": "DTSTART:20261101", "why": "no RRULE line" },
+    { "rrule": "DTSTART:20261101\nRRULE:INTERVAL=2", "why": "no FREQ" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=HOURLY", "why": "unsupported FREQ" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=WEEKLY;COUNT=5", "why": "COUNT not supported; ends_on ends an entity" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY;FREQ=WEEKLY", "why": "repeated key" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY;INTERVAL=0", "why": "INTERVAL below 1" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=DAILY;INTERVAL=100", "why": "INTERVAL above 99" },
+    { "rrule": "DTSTART:20261131\nRRULE:FREQ=DAILY", "why": "not a real date" },
+    { "rrule": "DTSTART:20261101T090000\nRRULE:FREQ=DAILY", "why": "DTSTART must be a date, not a time" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYDAY=1MO", "why": "BYDAY only for DAILY and WEEKLY, without ordinals" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=WEEKLY;BYDAY=MO,XX", "why": "unknown weekday" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=WEEKLY;BYMONTHDAY=3", "why": "BYMONTHDAY only for MONTHLY" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=32", "why": "month day out of range" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=0", "why": "month day 0" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=MONTHLY;BYMONTHDAY=", "why": "empty list" },
+    { "rrule": "DTSTART:20261101\nRRULE:FREQ=weekly", "why": "values are upper case" },
+    { "rrule": "DTSTART:20261101\r\nRRULE:FREQ=DAILY", "why": "lines are separated by a bare newline" },
+    { "rrule": "RRULE:FREQ=DAILY\nDTSTART:20261101", "why": "DTSTART comes first" }
+  ]
+}
