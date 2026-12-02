@@ -1,0 +1,27 @@
+# Planning docs (local only)
+.docs/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Claude Code (personal settings; .claude/rules is shared)
+.claude/settings.json
+
+# macOS
+.DS_Store
+
+# Xcode / Swift
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+.build/
+ios/*.xcodeproj/
+
+# Supabase / Deno
+supabase/.branches/
+supabase/.temp/
+.deno/
