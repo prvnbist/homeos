@@ -1,0 +1,23 @@
+{
+  "about": "UUID v5 (SHA-1) of the UTF-8 name under one namespace. Expected values were worked out with shasum: sha1(namespace bytes + name), first 16 bytes, version nibble set to 5, variant bits set to 10.",
+  "namespace": "83328a8d-4e27-4715-927e-9ddf48ef1caf",
+  "cases": [
+    { "name": "entry|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-15|day", "uuid": "5fa5d838-45f5-5b50-81d3-d7a20c2d98f4", "working": "sha1 5fa5d83845f51b5041d3d7a2..." },
+    { "name": "entry|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-15|renewal", "uuid": "c88c06d5-b233-503a-be0a-40ca7da93401", "working": "sha1 c88c06d5b233203a3e0a40ca..." },
+    { "name": "settlement|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-01", "uuid": "4c757529-9fd0-5f1b-9d78-1e5e4379a36c", "working": "sha1 4c7575299fd0df1b5d781e5e..." },
+    { "name": "rate|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-15", "uuid": "7f352cef-dca2-5d72-9214-c7883d4e73c8", "working": "sha1 7f352cefdca2fd729214c788..." },
+    { "name": "schedule|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-16", "uuid": "b249d718-df52-5571-a500-6a1953c3e381", "working": "sha1 b249d718df52e57125006a19..." },
+    { "name": "ledger|renewal|5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13|2026-11-15", "uuid": "735cf7fe-ef83-5fea-8f78-0f4e7ff145b0", "working": "sha1 735cf7feef834feacf780f4e..." },
+    { "name": "entry|दूध|2026-11-15|day", "uuid": "7a13a61a-7e24-5e9d-93dc-a912bcbf8560", "working": "non-ASCII name, hashed as UTF-8 bytes; sha1 7a13a61a7e241e9d53dca912..." }
+  ],
+  "builders": {
+    "about": "The named IDs the app and server build. entity is the entity's lower-case UUID; dates are yyyy-mm-dd.",
+    "entity": "5f0c2b7e-3a1d-4c8e-9b21-6d4f8a0e7c13",
+    "entry_day": { "date": "2026-11-15", "uuid": "5fa5d838-45f5-5b50-81d3-d7a20c2d98f4" },
+    "entry_renewal": { "date": "2026-11-15", "uuid": "c88c06d5-b233-503a-be0a-40ca7da93401" },
+    "settlement": { "month": "2026-11-01", "uuid": "4c757529-9fd0-5f1b-9d78-1e5e4379a36c" },
+    "rate": { "date": "2026-11-15", "uuid": "7f352cef-dca2-5d72-9214-c7883d4e73c8" },
+    "schedule": { "date": "2026-11-16", "uuid": "b249d718-df52-5571-a500-6a1953c3e381" },
+    "ledger_renewal": { "date": "2026-11-15", "uuid": "735cf7fe-ef83-5fea-8f78-0f4e7ff145b0" }
+  }
+}

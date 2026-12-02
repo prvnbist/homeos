@@ -1,0 +1,285 @@
+{
+  "about": [
+    "Each scenario is one entity with its rate and schedule history and entries, and the bill expected for some months, in paise.",
+    "Rules (both implementations):",
+    "per_unit: sum of the month's entry amounts. A per-unit entry is priced qty x rate / unit_scale (half up) at the rate in effect on its date, or at its own rate_paise when rate_overridden. No rate yet = 0.",
+    "per_visit: for each day up to ends_on that has a rate: a scheduled day counts 1 unless its entry is absent or skipped; an unscheduled day counts 1 if its entry is extra_visit or done. Visits x rate, per rate version.",
+    "per_month: prorate off = the rate in effect on the 1st (if it has started and ends_on is not before the 1st). Prorate on = for each rate version, rate x days / days in month over the days up to ends_on.",
+    "per_cycle: for each renewal date in the month (schedule occurrence, within its version, up to ends_on): the renewal entry's amount if one exists, else the projected charge. Projected charge with prorate off = rate on the renewal date; with prorate on = the cycle (renewal date to the day before the next one) split by rate version and cut at ends_on, each part rate x days / cycle days. Renewal entries on other dates also count.",
+    "per_job: sum of the month's job amounts.",
+    "Deleted rates, schedules and entries are ignored. Rates marked added_after_entries are inserted after the entries in SQL, so the server's repricing must give the same result as pricing from the full history."
+  ],
+  "scenarios": [
+    {
+      "name": "milk, mid-month rate change",
+      "entity": { "type": "delivery", "billing": "per_unit", "unit": "litre", "unit_scale": 1000 },
+      "rates": [
+        { "effective_from": "2026-10-01", "rate_paise": 6800 },
+        { "effective_from": "2026-11-15", "rate_paise": 6850 }
+      ],
+      "schedules": [{ "effective_from": "2026-10-01", "rrule": "DTSTART:20261001\nRRULE:FREQ=DAILY" }],
+      "entries": [
+        { "date": "2026-10-31", "slot": "day", "status": "done", "qty": 1000 },
+        { "date": "2026-11-03", "slot": "day", "status": "done", "qty": 1000 },
+        { "date": "2026-11-14", "slot": "day", "status": "done", "qty": 1500 },
+        { "date": "2026-11-15", "slot": "day", "status": "done", "qty": 1500 },
+        { "date": "2026-11-20", "slot": "day", "status": "done", "qty": 250 },
+        { "date": "2026-11-21", "slot": "day", "status": "skipped" }
+      ],
+      "expect": [
+        { "month": "2026-10-01", "amount_paise": 6800, "working": "1 L x 68.00" },
+        { "month": "2026-11-01", "amount_paise": 28988, "working": "1 L x 68.00 = 6800; 1.5 L x 68.00 = 10200; 1.5 L x 68.50 = 10275; 250 ml x 68.50 = 1712.5 -> 1713; skipped = 0. 6800 + 10200 + 10275 + 1713 = 28988" }
+      ]
+    },
+    {
+      "name": "milk, backdated rate change and a hand-set rate",
+      "entity": { "type": "delivery", "billing": "per_unit", "unit": "litre", "unit_scale": 1000 },
+      "rates": [
+        { "effective_from": "2026-10-01", "rate_paise": 6800 },
+        { "effective_from": "2026-11-10", "rate_paise": 7000, "added_after_entries": true }
+      ],
+      "schedules": [{ "effective_from": "2026-10-01", "rrule": "DTSTART:20261001\nRRULE:FREQ=DAILY" }],
+      "entries": [
+        { "date": "2026-11-05", "slot": "day", "status": "done", "qty": 1000 },
+        { "date": "2026-11-12", "slot": "day", "status": "done", "qty": 2000 },
+        { "date": "2026-11-20", "slot": "day", "status": "done", "qty": 1000, "rate_paise": 6500, "rate_overridden": true },
+        { "date": "2026-11-30", "slot": "day", "status": "done", "qty": 1000 }
+      ],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 34300, "working": "5 Nov before the change: 1 L x 68 = 6800; 12 Nov: 2 L x 70 = 14000; 20 Nov keeps its hand-set 65: 6500; 30 Nov: 1 L x 70 = 7000. 6800 + 14000 + 6500 + 7000 = 34300" }
+      ]
+    },
+    {
+      "name": "press-wala, per cloth, deleted entry and entry before the first rate",
+      "entity": { "type": "help", "billing": "per_unit", "unit": "cloth", "unit_scale": 1 },
+      "rates": [{ "effective_from": "2026-11-01", "rate_paise": 1000 }],
+      "schedules": [],
+      "entries": [
+        { "date": "2026-10-30", "slot": "day", "status": "done", "qty": 5 },
+        { "date": "2026-11-02", "slot": "day", "status": "done", "qty": 12 },
+        { "date": "2026-11-09", "slot": "day", "status": "done", "qty": 8 },
+        { "date": "2026-11-16", "slot": "day", "status": "done", "qty": 15 },
+        { "date": "2026-11-23", "slot": "day", "status": "done", "qty": 10, "deleted": true }
+      ],
+      "expect": [
+        { "month": "2026-10-01", "amount_paise": 0, "working": "no rate yet on 30 Oct" },
+        { "month": "2026-11-01", "amount_paise": 35000, "working": "(12 + 8 + 15) x 10.00 = 350.00; the deleted 23 Nov entry does not count" }
+      ]
+    },
+    {
+      "name": "car cleaner, per visit Mon/Wed/Fri, absences, extra visit, leaves 9 Dec",
+      "entity": { "type": "help", "billing": "per_visit", "ends_on": "2026-12-09" },
+      "rates": [{ "effective_from": "2026-11-01", "rate_paise": 10000 }],
+      "schedules": [{ "effective_from": "2026-11-01", "rrule": "DTSTART:20261102\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR" }],
+      "entries": [
+        { "date": "2026-11-04", "slot": "day", "status": "absent" },
+        { "date": "2026-11-07", "slot": "day", "status": "extra_visit" },
+        { "date": "2026-11-08", "slot": "day", "status": "absent" },
+        { "date": "2026-11-09", "slot": "day", "status": "done" },
+        { "date": "2026-11-13", "slot": "day", "status": "absent" },
+        { "date": "2026-12-12", "slot": "day", "status": "extra_visit" }
+      ],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 120000, "working": "scheduled: Mon 2,9,16,23,30 + Wed 4,11,18,25 + Fri 6,13,20,27 = 13; absent 4 and 13 = -2; extra Sat 7 = +1; absent on Sun 8 is not a scheduled day; done on Mon 9 is just a visit. 12 x 100.00" },
+        { "month": "2026-12-01", "amount_paise": 40000, "working": "Wed 2, Fri 4, Mon 7, Wed 9 up to ends_on = 4; the 12 Dec extra visit is after ends_on. 4 x 100.00" },
+        { "month": "2027-01-01", "amount_paise": 0, "working": "after ends_on" }
+      ]
+    },
+    {
+      "name": "maid, per visit, 6 -> 5 days a week from 16 Nov, rate rise from 23 Nov",
+      "entity": { "type": "help", "billing": "per_visit" },
+      "rates": [
+        { "effective_from": "2026-10-01", "rate_paise": 15000 },
+        { "effective_from": "2026-11-23", "rate_paise": 16000 }
+      ],
+      "schedules": [
+        { "effective_from": "2026-10-01", "rrule": "DTSTART:20261001\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA" },
+        { "effective_from": "2026-11-16", "rrule": "DTSTART:20261116\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" }
+      ],
+      "entries": [
+        { "date": "2026-11-03", "slot": "day", "status": "absent" },
+        { "date": "2026-11-21", "slot": "day", "status": "extra_visit" },
+        { "date": "2026-11-24", "slot": "day", "status": "absent" }
+      ],
+      "expect": [
+        { "month": "2026-10-01", "amount_paise": 405000, "working": "Mon-Sat in Oct: 1-3, 5-10, 12-17, 19-24, 26-31 = 3 + 6 x 4 = 27 x 150.00" },
+        { "month": "2026-11-01", "amount_paise": 335000, "working": "at 150: Mon-Sat 2-7 and 9-14 = 12, minus absent 3 Nov = 11; Mon-Fri 16-20 = 5; extra Sat 21 = 1; 17 x 150.00 = 2550.00. At 160: 23-27 and 30 = 6, minus absent 24 = 5 x 160.00 = 800.00. Total 3350.00" }
+      ]
+    },
+    {
+      "name": "cook, monthly salary, no proration, raise from 1 Nov, deleted raise",
+      "entity": { "type": "help", "billing": "per_month" },
+      "rates": [
+        { "effective_from": "2026-01-01", "rate_paise": 450000 },
+        { "effective_from": "2026-11-01", "rate_paise": 500000 },
+        { "effective_from": "2026-12-01", "rate_paise": 600000, "deleted": true }
+      ],
+      "schedules": [],
+      "entries": [],
+      "expect": [
+        { "month": "2025-12-01", "amount_paise": 0, "working": "before the first rate" },
+        { "month": "2026-10-01", "amount_paise": 450000, "working": "rate on 1 Oct" },
+        { "month": "2026-11-01", "amount_paise": 500000, "working": "rate on 1 Nov" },
+        { "month": "2026-12-01", "amount_paise": 500000, "working": "the 6000.00 raise was deleted" }
+      ]
+    },
+    {
+      "name": "maid, monthly, joins 15 Nov with proration",
+      "entity": { "type": "help", "billing": "per_month", "prorate": true },
+      "rates": [{ "effective_from": "2026-11-15", "rate_paise": 450000 }],
+      "schedules": [],
+      "entries": [],
+      "expect": [
+        { "month": "2026-10-01", "amount_paise": 0, "working": "not joined yet" },
+        { "month": "2026-11-01", "amount_paise": 240000, "working": "15-30 Nov = 16 of 30 days: 4500.00 x 16 / 30 = 2400.00" },
+        { "month": "2026-12-01", "amount_paise": 450000, "working": "full month" }
+      ]
+    },
+    {
+      "name": "maid, monthly, leaves 10 Dec without proration",
+      "entity": { "type": "help", "billing": "per_month", "ends_on": "2026-12-10" },
+      "rates": [{ "effective_from": "2026-11-01", "rate_paise": 450000 }],
+      "schedules": [],
+      "entries": [],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 450000, "working": "full month" },
+        { "month": "2026-12-01", "amount_paise": 450000, "working": "without proration the month she leaves is paid in full" },
+        { "month": "2027-01-01", "amount_paise": 0, "working": "after ends_on" }
+      ]
+    },
+    {
+      "name": "maid, monthly, leaves 15 Dec with proration",
+      "entity": { "type": "help", "billing": "per_month", "prorate": true, "ends_on": "2026-12-15" },
+      "rates": [{ "effective_from": "2026-01-01", "rate_paise": 450000 }],
+      "schedules": [],
+      "entries": [],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 450000, "working": "full month" },
+        { "month": "2026-12-01", "amount_paise": 217742, "working": "1-15 Dec = 15 of 31 days: 4500.00 x 15 / 31 = 2177.419 -> 2177.42" },
+        { "month": "2027-01-01", "amount_paise": 0, "working": "after ends_on" }
+      ]
+    },
+    {
+      "name": "driver, monthly, raise from 16 Oct with proration",
+      "entity": { "type": "help", "billing": "per_month", "prorate": true },
+      "rates": [
+        { "effective_from": "2026-01-01", "rate_paise": 450000 },
+        { "effective_from": "2026-10-16", "rate_paise": 500000 }
+      ],
+      "schedules": [],
+      "entries": [],
+      "expect": [
+        { "month": "2026-10-01", "amount_paise": 475807, "working": "1-15 Oct: 4500.00 x 15 / 31 = 2177.419 -> 217742; 16-31 Oct: 5000.00 x 16 / 31 = 2580.645 -> 258065. 217742 + 258065 = 475807" },
+        { "month": "2026-11-01", "amount_paise": 500000, "working": "full month at the new rate" }
+      ]
+    },
+    {
+      "name": "Netflix, monthly on the 5th, price change 20 Nov, no proration",
+      "entity": { "type": "subscription", "billing": "per_cycle" },
+      "rates": [
+        { "effective_from": "2026-09-05", "rate_paise": 64900 },
+        { "effective_from": "2026-11-20", "rate_paise": 79900 }
+      ],
+      "schedules": [{ "effective_from": "2026-09-05", "rrule": "DTSTART:20260905\nRRULE:FREQ=MONTHLY" }],
+      "entries": [],
+      "expect": [
+        { "month": "2026-08-01", "amount_paise": 0, "working": "before DTSTART" },
+        { "month": "2026-11-01", "amount_paise": 64900, "working": "renews 5 Nov at the rate on that day" },
+        { "month": "2026-12-01", "amount_paise": 79900, "working": "the new price applies from the next renewal" }
+      ]
+    },
+    {
+      "name": "Netflix, monthly on the 5th, price change 20 Nov, with proration",
+      "entity": { "type": "subscription", "billing": "per_cycle", "prorate": true },
+      "rates": [
+        { "effective_from": "2026-09-05", "rate_paise": 64900 },
+        { "effective_from": "2026-11-20", "rate_paise": 79900 }
+      ],
+      "schedules": [{ "effective_from": "2026-09-05", "rrule": "DTSTART:20260905\nRRULE:FREQ=MONTHLY" }],
+      "entries": [],
+      "expect": [
+        { "month": "2026-09-01", "amount_paise": 64900, "working": "cycle 5 Sep - 4 Oct, 30 days, one rate" },
+        { "month": "2026-11-01", "amount_paise": 72400, "working": "cycle 5 Nov - 4 Dec = 30 days: 5-19 Nov 15 days x 649.00 / 30 = 324.50; 20 Nov - 4 Dec 15 days x 799.00 / 30 = 399.50. Total 724.00" },
+        { "month": "2026-12-01", "amount_paise": 79900, "working": "cycle 5 Dec - 4 Jan, 31 days, all at 799.00" }
+      ]
+    },
+    {
+      "name": "Prime, yearly on 15 Jan, cancelled from 15 Apr 2027, with proration",
+      "entity": { "type": "subscription", "billing": "per_cycle", "prorate": true, "status": "cancelled", "ends_on": "2027-04-14" },
+      "rates": [{ "effective_from": "2026-01-15", "rate_paise": 149900 }],
+      "schedules": [{ "effective_from": "2026-01-15", "rrule": "DTSTART:20260115\nRRULE:FREQ=YEARLY" }],
+      "entries": [],
+      "expect": [
+        { "month": "2026-01-01", "amount_paise": 149900, "working": "cycle 15 Jan 2026 - 14 Jan 2027, 365 days, all active" },
+        { "month": "2027-01-01", "amount_paise": 36962, "working": "cycle 15 Jan 2027 - 14 Jan 2028 = 365 days; active to 14 Apr: 17 + 28 + 31 + 14 = 90 days. 1499.00 x 90 / 365 = 369.616 -> 369.62" },
+        { "month": "2027-02-01", "amount_paise": 0, "working": "no renewal" },
+        { "month": "2028-01-01", "amount_paise": 0, "working": "after ends_on" }
+      ]
+    },
+    {
+      "name": "Prime, yearly on 15 Jan, cancelled from 15 Apr 2027, no proration",
+      "entity": { "type": "subscription", "billing": "per_cycle", "status": "cancelled", "ends_on": "2027-04-14" },
+      "rates": [{ "effective_from": "2026-01-15", "rate_paise": 149900 }],
+      "schedules": [{ "effective_from": "2026-01-15", "rrule": "DTSTART:20260115\nRRULE:FREQ=YEARLY" }],
+      "entries": [],
+      "expect": [
+        { "month": "2027-01-01", "amount_paise": 149900, "working": "the renewal before ends_on is charged in full" },
+        { "month": "2028-01-01", "amount_paise": 0, "working": "after ends_on" }
+      ]
+    },
+    {
+      "name": "broadband, monthly on the 1st, paused after 20 Dec, with proration",
+      "entity": { "type": "subscription", "billing": "per_cycle", "prorate": true, "status": "paused", "ends_on": "2026-12-20" },
+      "rates": [{ "effective_from": "2026-08-01", "rate_paise": 29900 }],
+      "schedules": [{ "effective_from": "2026-08-01", "rrule": "DTSTART:20260801\nRRULE:FREQ=MONTHLY" }],
+      "entries": [],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 29900, "working": "full cycle" },
+        { "month": "2026-12-01", "amount_paise": 19290, "working": "cycle 1-31 Dec = 31 days, active 1-20 Dec = 20 days: 299.00 x 20 / 31 = 192.903 -> 192.90" },
+        { "month": "2027-01-01", "amount_paise": 0, "working": "paused" }
+      ]
+    },
+    {
+      "name": "Netflix, a recorded renewal wins over the projection",
+      "entity": { "type": "subscription", "billing": "per_cycle" },
+      "rates": [{ "effective_from": "2026-09-05", "rate_paise": 64900 }],
+      "schedules": [{ "effective_from": "2026-09-05", "rrule": "DTSTART:20260905\nRRULE:FREQ=MONTHLY" }],
+      "entries": [
+        { "date": "2026-11-05", "slot": "renewal", "status": "renewed", "amount_paise": 70000, "rate_paise": 70000, "rate_overridden": true },
+        { "date": "2026-12-05", "slot": "renewal", "status": "renewed", "amount_paise": 1, "deleted": true }
+      ],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 70000, "working": "the renewal was edited to 700.00 on the day" },
+        { "month": "2026-12-01", "amount_paise": 64900, "working": "the December renewal entry is deleted, so the projection counts" }
+      ]
+    },
+    {
+      "name": "phone plan, every 3 months on the 10th, schedule version from 1 Oct",
+      "entity": { "type": "subscription", "billing": "per_cycle" },
+      "rates": [{ "effective_from": "2026-08-01", "rate_paise": 89900 }],
+      "schedules": [{ "effective_from": "2026-10-01", "rrule": "DTSTART:20260810\nRRULE:FREQ=MONTHLY;INTERVAL=3" }],
+      "entries": [],
+      "expect": [
+        { "month": "2026-08-01", "amount_paise": 0, "working": "10 Aug is before the schedule version" },
+        { "month": "2026-11-01", "amount_paise": 89900, "working": "renews 10 Nov, three months after DTSTART" },
+        { "month": "2026-12-01", "amount_paise": 0, "working": "off month" },
+        { "month": "2027-02-01", "amount_paise": 89900, "working": "renews 10 Feb" }
+      ]
+    },
+    {
+      "name": "plumber, per job",
+      "entity": { "type": "help", "billing": "per_job" },
+      "rates": [],
+      "schedules": [],
+      "entries": [
+        { "date": "2026-11-04", "status": "job", "amount_paise": 50000 },
+        { "date": "2026-11-04", "status": "job", "amount_paise": 35000 },
+        { "date": "2026-11-30", "status": "job", "amount_paise": 10000, "deleted": true }
+      ],
+      "expect": [
+        { "month": "2026-11-01", "amount_paise": 85000, "working": "two jobs on 4 Nov: 500.00 + 350.00; the deleted job does not count" },
+        { "month": "2026-12-01", "amount_paise": 0, "working": "no jobs" }
+      ]
+    }
+  ]
+}
