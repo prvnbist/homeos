@@ -34,7 +34,8 @@ These are the commands the plan targets. Confirm each one works before relying o
 - Core logic tests: `cd ios/Packages/HomeOSCore && swift test`. Single test: `swift test --filter <Class>/<method>`.
 - Supabase CLI runs as `npx -y supabase@3.5.0 …` (Homebrew install is blocked by outdated Command Line Tools). The repo is linked to the dev project `nesahianofqcnvivuuqw`. CLI 3.x writes `supabase/config.jsonc` and targets a local stack unless given `--remote`.
 - Apply migrations to the hosted dev project: `supabase db push --remote` (prompts for the DB password)
-- Database tests (pgTAP): `supabase test db --db-url "$SUPABASE_DB_URL"`
+- Database tests (pgTAP): `supabase test db --remote` (verified). Needs Docker running, because pg_prove runs in a container. The CLI connects as a temporary login role, so every test file starts with `set local role postgres` and returns to `postgres` instead of `reset role`.
+- Seed the household: `node --env-file=.env supabase/seed/create_household.mjs --household "Home" --member <user> "<Name>" ...` (codes are asked for at a hidden prompt; re-running resets codes)
 - Deploy the login function: `supabase functions deploy login`
 
 ## Architecture: rules that span files
