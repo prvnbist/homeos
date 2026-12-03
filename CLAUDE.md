@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. No application code exists yet. Work follows the phased plan in `.docs/`. Update this file as phases land: replace the planned commands below with the real ones once they work.
+HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. Work follows the phased plan in `.docs/`: phases 00–04 are done (backend, core money logic, iOS shell, Delivery and Help); 05–07 remain. Update this file as phases land, and mark each command below as verified once it has been run.
 
 ## Rules
 
@@ -25,9 +25,9 @@ HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger
 - Backend: hosted Supabase only (Postgres, Auth, Edge Functions in Deno, pg_cron). There is no local Docker stack.
 - Data access: online only in V1. The app reads and writes Supabase directly with supabase-swift (PostgREST) and refreshes on foreground, screen appear and pull-to-refresh. Offline sync (PowerSync + local SQLite) is deferred; `.docs/deferred-offline-sync.md` records what was removed and what must stay offline-ready.
 
-## Commands (planned)
+## Commands
 
-These are the commands the plan targets. Confirm each one works before relying on it.
+Commands marked "verified" have been run in this repo. Confirm the others work before relying on them.
 
 - Generate and build the app (verified, Xcode 27.2): `cd ios && xcodegen generate && xcodebuild -scheme HomeOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData build`
 - App tests (verified, swift-testing): `xcodebuild -scheme HomeOS -destination 'platform=iOS Simulator,name=<iPhone>' -derivedDataPath build/DerivedData test`. Single test: add `-only-testing:HomeOSTests/<Suite>/<test>`. Run it from the user's Terminal panel (`run_in_terminal`), not sandboxed Bash, which can't boot simulators.
