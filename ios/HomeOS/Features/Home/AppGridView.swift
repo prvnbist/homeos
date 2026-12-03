@@ -29,8 +29,8 @@ enum MiniApp: String, CaseIterable, Hashable, Identifiable {
     @MainActor @ViewBuilder
     var destination: some View {
         switch self {
-        case .deliveries: DeliveryView()
-        case .help: HelpView()
+        case .deliveries: DeliveryListView()
+        case .help: HelpListView()
         case .subscriptions: SubscriptionsView()
         case .ledger: LedgerView()
         case .calendar: CalendarView()

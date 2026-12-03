@@ -94,7 +94,7 @@ private struct RefreshStatus: View {
             } else if !network.isOnline {
                 Image(systemName: "wifi.slash")
                 Text("Offline")
-            } else if let at = session.household.refreshedAt {
+            } else if let at = session.refreshedAt {
                 Image(systemName: "checkmark").foregroundStyle(Theme.accent)
                 Text("Updated \(at.formatted(date: .omitted, time: .shortened))")
             }
