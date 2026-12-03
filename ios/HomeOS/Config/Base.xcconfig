@@ -1,0 +1,8 @@
+// Shared build settings. Supabase values come from Secrets.xcconfig, which is git-ignored.
+// Copy Secrets.example.xcconfig to Secrets.xcconfig and fill it in.
+
+SUPABASE_URL =
+SUPABASE_ANON_KEY =
+
+// Optional include: the app still builds without it and shows a setup message at launch.
+#include? "Secrets.xcconfig"

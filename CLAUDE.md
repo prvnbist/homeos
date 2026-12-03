@@ -29,8 +29,10 @@ HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger
 
 These are the commands the plan targets. Confirm each one works before relying on it.
 
-- Generate and build the app: `cd ios && xcodegen generate && xcodebuild -scheme HomeOS -destination 'platform=iOS Simulator,name=<iPhone>' build`
-- App tests: the same command with `test`. Single test: add `-only-testing:HomeOSTests/<Class>/<method>`.
+- Generate and build the app (verified, Xcode 27.2): `cd ios && xcodegen generate && xcodebuild -scheme HomeOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData build`
+- App tests (verified, swift-testing): `xcodebuild -scheme HomeOS -destination 'platform=iOS Simulator,name=<iPhone>' -derivedDataPath build/DerivedData test`. Single test: add `-only-testing:HomeOSTests/<Suite>/<test>`. Run it from the user's Terminal panel (`run_in_terminal`), not sandboxed Bash, which can't boot simulators.
+- If every simulator shows "unavailable, runtime profile not found", the iOS runtime image is unmounted: the user runs `sudo killall -9 simdiskimaged`, then `xcrun simctl runtime list`. If an existing device still won't prepare, `xcrun simctl create` a fresh one.
+- App config: `ios/HomeOS/Config/Secrets.xcconfig` (git-ignored; copy `Secrets.example.xcconfig`) holds `SUPABASE_URL` (written `https:/$()/<ref>.supabase.co`) and `SUPABASE_ANON_KEY`.
 - Core logic tests: `cd ios/Packages/HomeOSCore && swift test` (verified; uses swift-testing, since this Mac has Command Line Tools only and no XCTest). Single test: `swift test --filter <Suite>/<test>`.
 - Supabase CLI runs as `npx -y supabase@3.5.0 …` (Homebrew install is blocked by outdated Command Line Tools). The repo is linked to the dev project `nesahianofqcnvivuuqw`. CLI 3.x writes `supabase/config.jsonc` and targets a local stack unless given `--remote`.
 - Apply migrations to the hosted dev project: `supabase db push --remote` (prompts for the DB password)
