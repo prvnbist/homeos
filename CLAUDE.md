@@ -38,6 +38,7 @@ These are the commands the plan targets. Confirm each one works before relying o
 - Apply migrations to the hosted dev project: `supabase db push --remote` (prompts for the DB password)
 - Database tests (pgTAP): `supabase test db --remote` (verified). Needs Docker running, because pg_prove runs in a container. The CLI connects as a temporary login role, so every test file starts with `set local role postgres` and returns to `postgres` instead of `reset role`. The container mounts only `supabase/tests/` (working directory), so test files read the shared fixtures as `fixtures/*.json`. In agent runs the CLI asks for `--yes` before touching the hosted project.
 - Seed the household: `node --env-file=.env supabase/seed/create_household.mjs --household "Home" --member <user> "<Name>" ...` (codes are asked for at a hidden prompt; re-running resets codes)
+- Test household (verified): "Test Home" with members `test-a` and `test-b`, for agent and manual app tests. Their codes are in `.docs/test-household.md` (git-ignored). Reset it to its freshly seeded state with `npx -y supabase@3.5.0 db query --remote --yes -f supabase/seed/reset_test_household.sql`; the script refuses to touch a household with non-test members.
 - Deploy the login function: `supabase functions deploy login`
 
 ## Architecture: rules that span files
