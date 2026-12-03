@@ -88,7 +88,7 @@ import Testing
         #expect(stamped.clientUpdatedAt == now)
     }
 
-    @Test func encodesSnakeCaseColumnsAndOmitsNilDeletedAt() throws {
+    @Test func encodesSnakeCaseColumnsAndExplicitNulls() throws {
         let stamp = WriteStamp(memberId: member, householdId: household)
         let json = try JSONSerialization.jsonObject(
             with: JSONEncoder().encode(stamp.apply(to: entity()))
@@ -98,7 +98,10 @@ import Testing
         #expect(json["client_updated_at"] is String)
         #expect(json["unit_scale"] as? Int == 1000)
         #expect(json["billing"] as? String == "per_unit")
-        #expect(json["deleted_at"] == nil)
+        // Nulls are sent, so an upsert can clear ends_on or bring back a deleted row.
+        #expect(json["deleted_at"] is NSNull)
+        #expect(json["ends_on"] is NSNull)
+        #expect(json["meta"] is [String: Any])
         #expect(json["code_hash"] == nil)
     }
 
@@ -107,10 +110,12 @@ import Testing
         {"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","household_id":"0f8fad5b-d9cb-469f-a165-70867728950e",
          "name":"Newspaper","type":"delivery","billing":"per_month","unit":null,"unit_scale":null,
          "default_qty":null,"prorate":true,"status":"active","ends_on":"2026-12-31",
+         "category_id":null,"default_account_id":null,"meta":{"phone":"98450 12345","extra":1},
          "updated_by":null,"client_updated_at":"2026-12-03T04:05:06.123456+00:00","deleted_at":null}
         """.utf8)
         let entity = try JSONDecoder().decode(EntityRecord.self, from: row)
         #expect(entity.billing == .perMonth)
+        #expect(entity.meta.phone == "98450 12345")
         #expect(entity.endsOn == LocalDate("2026-12-31"))
         #expect(entity.clientUpdatedAt != nil)
     }

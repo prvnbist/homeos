@@ -1,4 +1,5 @@
 import Foundation
+import HomeOSCore
 import Observation
 
 /// Everything that belongs to one signed-in member. Created at login or restore and
@@ -9,12 +10,16 @@ final class HouseholdSession {
     let data: DataService
     let household: HouseholdRepository
     let entities: EntityRepository
+    let entries: EntryRepository
+    let accounts: AccountRepository
 
     init(data: DataService) {
         self.member = data.member
         self.data = data
         self.household = HouseholdRepository(data: data)
         self.entities = EntityRepository(data: data)
+        self.entries = EntryRepository(data: data)
+        self.accounts = AccountRepository(data: data)
     }
 
     /// Re-fetches everything the shell shows. Called on appear, on foreground and on
@@ -22,9 +27,19 @@ final class HouseholdSession {
     func refreshAll() async {
         async let household: Void = household.refresh()
         async let entities: Void = entities.refresh()
-        _ = await (household, entities)
+        async let month: Void = entries.refresh(LocalDate.today())
+        async let accounts: Void = accounts.refresh()
+        _ = await (household, entities, month, accounts)
+    }
+
+    /// When data was last fetched, by any repository (a write re-fetches, so it counts).
+    var refreshedAt: Date? {
+        [household.refreshedAt, entities.refreshedAt, entries.refreshedAt].compactMap { $0 }.max()
     }
 
     /// The most recent error from any repository, if the last refresh failed.
-    var lastError: DataError? { household.state.error ?? entities.state.error }
+    var lastError: DataError? {
+        household.state.error ?? entities.state.error
+            ?? entries.state(for: LocalDate.today()).error ?? accounts.accounts.error
+    }
 }

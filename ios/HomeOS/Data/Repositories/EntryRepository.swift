@@ -1,0 +1,185 @@
+import Foundation
+import HomeOSCore
+import Observation
+
+/// Entries and settlements, fetched a month at a time. The Today strip reads the current
+/// month; month views read the month they show.
+@Observable
+final class EntryRepository {
+    /// One month's rows for the whole household.
+    struct Month: Sendable, Equatable {
+        var entries: [EntryRecord]
+        var settlements: [SettlementRecord]
+
+        func entries(for entityId: UUID) -> [EntryRecord] {
+            entries.filter { $0.entityId == entityId }
+        }
+
+        /// The once-a-day entry for an entity on a date.
+        func dayEntry(for entityId: UUID, on date: LocalDate) -> EntryRecord? {
+            entries.first { $0.entityId == entityId && $0.date == date && $0.slot == .day }
+        }
+
+        func isSettled(_ entityId: UUID) -> Bool {
+            settlements.contains { $0.entityId == entityId && $0.isSettled }
+        }
+    }
+
+    private(set) var months: [LocalDate: Loadable<Month>] = [:]
+    /// When a month fetch last succeeded (any month).
+    private(set) var refreshedAt: Date?
+    private let data: DataService
+
+    init(data: DataService) {
+        self.data = data
+    }
+
+    func state(for month: LocalDate) -> Loadable<Month> {
+        months[month.firstOfMonth] ?? Loadable()
+    }
+
+    /// Months asked for again while their fetch was running; fetched once more after it,
+    /// so a refresh after a write never returns data from before the write.
+    private var stale: Set<LocalDate> = []
+
+    func refresh(_ month: LocalDate) async {
+        let month = month.firstOfMonth
+        if months[month]?.isLoading ?? false {
+            stale.insert(month)
+            return
+        }
+        months[month, default: Loadable()].isLoading = true
+        defer { months[month]?.isLoading = false }
+        repeat {
+            stale.remove(month)
+            do {
+                async let entries = data.rows(
+                    EntryRecord.self, from: EntryRecord.table, columns: EntryRecord.columns,
+                    where: [.onOrAfter("date", month), .onOrBefore("date", month.lastOfMonth)],
+                    orderBy: "date"
+                )
+                async let settlements = data.rows(
+                    SettlementRecord.self, from: SettlementRecord.table, columns: SettlementRecord.columns,
+                    where: [.equals("month", month.description)],
+                    orderBy: "month"
+                )
+                let loaded = try await (entries, settlements)
+                months[month]?.value = Month(entries: loaded.0, settlements: loaded.1)
+                months[month]?.error = nil
+                refreshedAt = .now
+            } catch {
+                months[month]?.error = DataError.from(error)
+            }
+        } while stale.contains(month)
+    }
+
+    /// Upserts an entry (on its fixed id for daily entries), then re-fetches its month
+    /// whether or not the write was accepted.
+    func save(_ entry: EntryRecord) async throws(DataError) {
+        do {
+            try await data.save(entry)
+        } catch {
+            await refresh(entry.date)
+            throw error
+        }
+        await refresh(entry.date)
+    }
+
+    /// Soft-deletes an entry ("undo"), then re-fetches its month.
+    func remove(_ entry: EntryRecord) async throws(DataError) {
+        do {
+            try await data.softDelete(entry)
+        } catch {
+            await refresh(entry.date)
+            throw error
+        }
+        await refresh(entry.date)
+    }
+
+    /// Carries out a tap or a sheet's choice.
+    func apply(_ write: DayWrite) async throws(DataError) {
+        switch write {
+        case .save(let entry): try await save(entry)
+        case .remove(let entry): try await remove(entry)
+        case .nothing: break
+        }
+    }
+
+    /// Every job logged for an entity, newest first.
+    func jobs(for entityId: UUID) async throws(DataError) -> [EntryRecord] {
+        let rows = try await data.rows(
+            EntryRecord.self, from: EntryRecord.table, columns: EntryRecord.columns,
+            where: [.equals("entity_id", entityId.uuidString.lowercased()), .equals("status", EntryStatus.job.rawValue)],
+            orderBy: "date"
+        )
+        return rows.reversed()
+    }
+
+    /// A one-off job: the `job` entry, then its `job_payment` ledger row. If the payment
+    /// is refused, the entry is soft-deleted again so no job is left unpaid.
+    func logJob(_ entry: EntryRecord, payment: LedgerRecord) async throws(DataError) {
+        try await data.save(entry)
+        do {
+            try await data.insert(payment)
+        } catch {
+            try? await data.softDelete(entry)
+            await refresh(entry.date)
+            throw error
+        }
+        await refresh(entry.date)
+    }
+}
+
+/// The household's accounts and categories, for pickers.
+@Observable
+final class AccountRepository {
+    private(set) var accounts = Loadable<[AccountRecord]>()
+    private(set) var categories: [CategoryRecord] = []
+    private let data: DataService
+
+    init(data: DataService) {
+        self.data = data
+    }
+
+    /// Accounts that can take new payments.
+    var usable: [AccountRecord] {
+        accounts.value?.filter { $0.archivedAt == nil } ?? []
+    }
+
+    func account(_ id: UUID?) -> AccountRecord? {
+        guard let id else { return nil }
+        return accounts.value?.first { $0.id == id }
+    }
+
+    func refresh() async {
+        guard !accounts.isLoading else { return }
+        accounts.isLoading = true
+        defer { accounts.isLoading = false }
+        do {
+            async let accounts = data.rows(
+                AccountRecord.self, from: AccountRecord.table, columns: AccountRecord.columns, orderBy: "name"
+            )
+            async let categories = data.rows(
+                CategoryRecord.self, from: CategoryRecord.table, columns: CategoryRecord.columns, orderBy: "name"
+            )
+            let loaded = try await (accounts, categories)
+            self.accounts.value = loaded.0
+            self.categories = loaded.1
+            self.accounts.error = nil
+        } catch {
+            self.accounts.error = DataError.from(error)
+        }
+    }
+
+    /// Adds a joint cash account, for a household that has none yet. Accounts proper
+    /// arrive with the Ledger in Phase 06.
+    func addCash() async throws(DataError) -> AccountRecord {
+        let account = AccountRecord(
+            id: UUID(), householdId: data.member.householdId, name: "Cash", kind: .cash,
+            ownerMemberId: nil, last4: nil, archivedAt: nil,
+            updatedBy: nil, clientUpdatedAt: nil, deletedAt: nil
+        )
+        defer { Task { await refresh() } }
+        return try await data.save(account) ?? account
+    }
+}

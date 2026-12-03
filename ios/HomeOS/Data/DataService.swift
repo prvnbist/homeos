@@ -1,4 +1,5 @@
 import Foundation
+import HomeOSCore
 import Supabase
 
 // MARK: - Errors
@@ -171,18 +172,35 @@ final class DataService {
 
     var stamp: WriteStamp { WriteStamp(memberId: member.id, householdId: member.householdId) }
 
-    /// `select <columns> from <table> where household_id = … and deleted_at is null`.
+    /// A narrowing condition on a read, on top of the household and not-deleted filters.
+    enum Filter: Equatable, Sendable {
+        case equals(String, String)
+        case onOrAfter(String, LocalDate)
+        case onOrBefore(String, LocalDate)
+    }
+
+    /// `select <columns> from <table> where household_id = … and deleted_at is null`,
+    /// narrowed by `filters`.
     func rows<Row: Decodable & Sendable>(
         _ type: Row.Type,
         from table: String,
         columns: String,
+        where filters: [Filter] = [],
         orderBy: String = "created_at"
     ) async throws(DataError) -> [Row] {
         do {
-            return try await client.from(table)
+            var query = client.from(table)
                 .select(columns)
                 .eq("household_id", value: member.householdId.uuidString.lowercased())
                 .is("deleted_at", value: nil)
+            for filter in filters {
+                switch filter {
+                case .equals(let column, let value): query = query.eq(column, value: value)
+                case .onOrAfter(let column, let date): query = query.gte(column, value: date.description)
+                case .onOrBefore(let column, let date): query = query.lte(column, value: date.description)
+                }
+            }
+            return try await query
                 .order(orderBy)
                 .execute()
                 .value
