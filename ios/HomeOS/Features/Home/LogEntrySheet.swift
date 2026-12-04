@@ -10,13 +10,14 @@ struct LogEntrySheet: View {
     let entry: EntryRecord?
 
     @Environment(HouseholdSession.self) private var session
-    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     @State private var choice: DayChoice = .notLogged
     @State private var qtyText = ""
     @State private var note = ""
     @State private var saving = false
+    /// A refused write, shown in the sheet: the app's banner sits behind sheets.
+    @State private var error: DataError?
 
     private var scheduled: Bool {
         BillCalculator.isScheduled(date, in: session.entities.schedules(for: entity.id).compactMap(\.version))
@@ -40,6 +41,14 @@ struct LogEntrySheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let error {
+                    Section {
+                        Label(error.message, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("log.error")
+                    }
+                }
+
                 Section {
                     Picker("What happened", selection: $choice) {
                         ForEach(DayChoice.options(for: entity, scheduled: scheduled)) { option in
@@ -141,7 +150,9 @@ struct LogEntrySheet: View {
             try await session.entries.apply(write)
             dismiss()
         } catch {
-            app.show(error)
+            // The month is re-fetched after a refused write, so a month settled on the
+            // other phone turns this sheet read-only under the message.
+            self.error = error
         }
     }
 }

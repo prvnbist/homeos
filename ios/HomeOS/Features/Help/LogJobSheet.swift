@@ -5,6 +5,8 @@ import SwiftUI
 /// `job_payment` ledger row from the chosen account; the job counts as paid when logged.
 struct LogJobSheet: View {
     let entity: EntityRecord
+    /// The day the date field starts on (the calendar's tapped day); today if nil.
+    var startDate: LocalDate? = nil
     var onLogged: () -> Void = {}
 
     @Environment(HouseholdSession.self) private var session
@@ -73,6 +75,9 @@ struct LogJobSheet: View {
                 }
             }
             .interactiveDismissDisabled(saving)
+        }
+        .onAppear {
+            if let startDate { date = startDate }
         }
         .task {
             await session.accounts.refresh()
