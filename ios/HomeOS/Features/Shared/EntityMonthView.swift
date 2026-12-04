@@ -42,7 +42,7 @@ struct EntityMonthView<Extra: View>: View {
             if !summary.rateUses.isEmpty {
                 Section("How it was worked out") {
                     ForEach(Array(summary.rateUses.enumerated()), id: \.offset) { _, use in
-                        rateLine(use, entity: entity)
+                        BillLineRow(use: use, entity: entity)
                     }
                 }
             }
@@ -67,12 +67,15 @@ struct EntityMonthView<Extra: View>: View {
                 }
             }
 
-            Section {
-                NavigationLink {
-                    ComingSoonView(title: "Settle", systemImage: "checkmark.seal",
-                                   message: "Paying and settling a month arrives in Phase 05.")
-                } label: {
-                    Label(settled == nil ? "Settle \(month.monthTitle)" : "Settled", systemImage: "checkmark.seal")
+            if SettleModel.hasMonthlyBill(entity.billing) {
+                Section {
+                    NavigationLink {
+                        SettleView(entityId: entity.id, month: month)
+                    } label: {
+                        Label(settled == nil ? "Pay or settle \(month.monthTitle)" : "Settled · view payments",
+                              systemImage: settled == nil ? "indianrupeesign.circle" : "checkmark.seal")
+                    }
+                    .accessibilityIdentifier("month.settle")
                 }
             }
         }
@@ -153,40 +156,6 @@ struct EntityMonthView<Extra: View>: View {
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private func rateLine(_ use: MonthSummary.RateUse, entity: EntityRecord) -> some View {
-        let line = use.line
-        let rate = line.ratePaise.map { MoneyText.rate($0, for: entity) } ?? "—"
-        var detail: String
-        switch line.kind {
-        case .entries:
-            detail = "\(entity.countUnit?.label(for: line.quantity ?? 0) ?? "") at \(rate)"
-        case .visits:
-            detail = "\(line.quantity ?? 0) visits at \(rate)"
-        case .month:
-            detail = "Whole month at \(rate)"
-        case .days:
-            detail = "\(line.quantity ?? 0) of \(line.cycleDays ?? 0) days at \(rate)"
-        case .renewal, .job:
-            detail = rate
-        }
-        if let from = use.rateFrom { detail += " · rate from \(from.shortText())" }
-        // An HStack, not LabeledContent: a long label would push the amount onto its own line.
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(detail)
-                Text("\(line.from.shortText()) – \(line.to.shortText())")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(RupeeFormatter.string(paise: line.amountPaise))
-                .monospacedDigit()
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize()
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func dayRow(_ day: MonthSummary.Day, entity: EntityRecord, locked: Bool) -> some View {
