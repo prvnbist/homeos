@@ -37,7 +37,8 @@ nonisolated struct ReminderInput: Sendable {
 /// - Daily nudge, at the member's time: the per-unit deliveries and help scheduled that
 ///   day and not logged yet. Today's is left out once anyone has logged everything.
 /// - Renewals, at 9 AM: 3 days before each renewal, and on the day, with the charge.
-/// - Month-end, at 9 AM on the 1st: the month's bill for each delivery and help.
+/// - Month-end, at 9 AM on the 1st: the month's bill for each delivery and help, with
+///   amounts once built on the month's last day (see `monthEnd`).
 ///
 /// iOS keeps at most 64 pending notifications, so only the next `windowDays` are
 /// scheduled and the earliest `maxPending` are kept.
@@ -129,13 +130,31 @@ nonisolated enum ReminderScheduler {
     private static func monthEnds(_ input: ReminderInput, today: LocalDate) -> [Reminder] {
         var months = [today.firstOfMonth]
         if today.day == 1 { months.insert(today.previousMonth, at: 0) }
-        return months.compactMap { monthEnd(input, month: $0) }
+        return months.compactMap { monthEnd(input, month: $0, today: today) }
     }
 
-    static func monthEnd(_ input: ReminderInput, month: LocalDate) -> Reminder? {
-        let lines: [String] = input.entities
+    /// The notification text is fixed when it is scheduled, and a month's per-unit bill
+    /// grows until its last day. So amounts appear only when built on the last day or
+    /// later (a rebuild then, in the foreground or in background refresh, replaces the
+    /// earlier one, as it has the same id); before that it names the bills without amounts.
+    static func monthEnd(_ input: ReminderInput, month: LocalDate, today: LocalDate) -> Reminder? {
+        let billed = input.entities
             .filter { $0.type != .subscription && $0.deletedAt == nil && SettleModel.hasMonthlyBill($0.billing) }
             .sorted { ($0.type == .delivery ? 0 : 1, $0.name) < ($1.type == .delivery ? 0 : 1, $1.name) }
+        let id = "monthEnd|\(month.description.prefix(7))"
+        let fireAt = moment(month.nextMonth, hour: morningHour)
+
+        guard today >= month.lastOfMonth else {
+            // Bills that may have something due: running at some point in the month.
+            let names = billed
+                .filter { entity in entity.endsOn.map { $0 >= month } ?? (entity.status == .active) }
+                .map(\.name)
+            guard !names.isEmpty else { return nil }
+            return Reminder(id: id, kind: .monthEnd, fireAt: fireAt, title: "Month-end bills",
+                            body: "\(month.monthName) bills are ready: \(listed(names)). Open HomeOS to settle them.")
+        }
+
+        let lines: [String] = billed
             .compactMap { entity in
                 let settlement = input.settlements.first {
                     $0.entityId == entity.id && $0.month == month && $0.isSettled
@@ -147,8 +166,7 @@ nonisolated enum ReminderScheduler {
             }
         guard !lines.isEmpty else { return nil }
         return Reminder(
-            id: "monthEnd|\(month.description.prefix(7))", kind: .monthEnd,
-            fireAt: moment(month.nextMonth, hour: morningHour),
+            id: id, kind: .monthEnd, fireAt: fireAt,
             title: "Month-end bills",
             body: "\(month.monthName): \(lines.joined(separator: ", "))"
         )
@@ -195,23 +213,31 @@ enum ReminderCenter {
     /// last (two interleaved ones could otherwise bring back a reminder just taken away).
     private static var latest: Task<Void, Never>?
 
-    /// Replaces every pending reminder with `reminders`. With notifications not allowed,
-    /// only clears them.
-    static func replace(with reminders: [Reminder]) async {
+    /// Goes up at every sign-out. A rebuild remembers the generation it started in and adds
+    /// nothing once it has moved on, so a rebuild still running at logout can't bring the
+    /// signed-out member's reminders back.
+    private(set) static var generation = 0
+
+    /// Replaces every pending reminder with `reminders`, worked out in `generation`. With
+    /// notifications not allowed, only clears them.
+    static func replace(with reminders: [Reminder], generation: Int) async {
         let previous = latest
         let task = Task {
             await previous?.value
-            await apply(reminders)
+            await apply(reminders, generation: generation)
         }
         latest = task
         await task.value
     }
 
-    private static func apply(_ reminders: [Reminder]) async {
+    private static func apply(_ reminders: [Reminder], generation started: Int) async {
+        guard started == generation else { return }
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard await NotificationPermission.status() == .allowed else { return }
         for reminder in reminders {
+            // Checked after every await: a logout may have happened meanwhile.
+            guard started == generation else { return }
             let content = UNMutableNotificationContent()
             content.title = reminder.title
             content.body = reminder.body
@@ -229,6 +255,7 @@ enum ReminderCenter {
 
     /// Signing out: nothing of this member's stays scheduled on the phone.
     static func clear() {
+        generation += 1
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
@@ -243,20 +270,34 @@ enum ReminderCenter {
 }
 
 extension HouseholdSession {
-    /// The data the reminders read, fetched: entities and this month, plus last month on
-    /// the 1st (for its month-end summary).
+    /// The months the reminders read besides this one: next month, which the 30-day nudge
+    /// window reaches into (days logged ahead, such as "no delivery" while away), and last
+    /// month on the 1st, for its month-end summary.
+    static func extraReminderMonths(today: LocalDate) -> [LocalDate] {
+        today.day == 1 ? [today.previousMonth, today.nextMonth] : [today.nextMonth]
+    }
+
+    /// The data the reminders read, fetched: entities, this month and the extra months.
     func refreshForReminders() async {
         let today = LocalDate.today()
         async let entities: Void = entities.refresh()
         async let month: Void = entries.refresh(today)
         _ = await (entities, month)
-        if today.day == 1 { await entries.refresh(today.previousMonth) }
+        await refreshExtraReminderMonths()
+    }
+
+    /// Re-fetches the extra months (after `refreshAll`, which fetches only this month).
+    func refreshExtraReminderMonths() async {
+        for month in Self.extraReminderMonths(today: LocalDate.today()) {
+            await entries.refresh(month)
+        }
     }
 
     /// The reminders' input from what is fetched now.
     func reminderInput(now: Date = .now) -> ReminderInput {
         let today = LocalDate.today(now: now)
-        let months = [today.previousMonth, today.firstOfMonth].compactMap { entries.state(for: $0).value }
+        let months = ([today.firstOfMonth] + Self.extraReminderMonths(today: today))
+            .compactMap { entries.state(for: $0).value }
         return ReminderInput(
             entities: entities.state.value ?? [],
             schedules: entities.schedules,
@@ -271,12 +312,11 @@ extension HouseholdSession {
     /// Rebuilds the pending reminders from the latest fetched data. Skipped until the
     /// entities have loaded, so a failed fetch never clears good reminders.
     func rebuildReminders() async {
-        guard entities.state.value != nil else { return }
-        // On the 1st, last month's summary needs last month's entries.
-        let today = LocalDate.today()
-        if today.day == 1, entries.state(for: today.previousMonth).value == nil {
-            await entries.refresh(today.previousMonth)
+        guard reminderGeneration == ReminderCenter.generation, entities.state.value != nil else { return }
+        for month in Self.extraReminderMonths(today: LocalDate.today())
+        where entries.state(for: month).value == nil {
+            await entries.refresh(month)
         }
-        await ReminderCenter.replace(with: ReminderScheduler.reminders(reminderInput()))
+        await ReminderCenter.replace(with: ReminderScheduler.reminders(reminderInput()), generation: reminderGeneration)
     }
 }

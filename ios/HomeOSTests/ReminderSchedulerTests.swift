@@ -143,6 +143,41 @@ private enum Sample {
         #expect(summary.body == "November: Milk ₹210, Maid ₹4,500")
     }
 
+    @Test func monthEndBuiltBeforeTheLastDayNamesTheBillsWithoutAmounts() throws {
+        // On 5 November most of the month's milk isn't logged yet, so no amounts.
+        let cancelled = Sample.entity("Cook", type: .help, billing: .perMonth, status: .cancelled,
+                                      endsOn: LocalDate("2026-10-31"))
+        var input = Sample.input(entries: Sample.novemberMilk, now: Sample.at("2026-11-05", 10), extra: [cancelled])
+        input.settings.renewals = false
+        input.settings.dailyNudge = false
+        let early = try #require(ReminderScheduler.reminders(input).first)
+        #expect(early.id == "monthEnd|2026-11")
+        #expect(early.fireAt == Sample.at("2026-12-01", 9))
+        // The cook left before November, so isn't named.
+        #expect(early.body == "November bills are ready: Milk and Maid. Open HomeOS to settle them.")
+
+        // Built again on the last day: the same notification, now with amounts.
+        let final = try #require(ReminderScheduler.monthEnd(
+            input, month: LocalDate("2026-11-01")!, today: LocalDate("2026-11-30")!))
+        #expect(final.id == early.id)
+        #expect(final.body == "November: Milk ₹210, Maid ₹4,500")
+    }
+
+    @Test func daysLoggedAheadInNextMonthGetNoNudge() {
+        var skipped = Sample.delivered(Sample.milk, on: "2026-12-02")
+        skipped.status = .skipped
+        let reminders = ReminderScheduler.reminders(Sample.input(entries: [skipped]))
+        #expect(!reminders.contains { $0.id == "nudge|2026-12-02" })
+        #expect(reminders.contains { $0.id == "nudge|2026-12-03" })
+    }
+
+    @Test func remindersReadNextMonthAndLastMonthOnTheFirst() {
+        #expect(HouseholdSession.extraReminderMonths(today: LocalDate("2026-11-14")!)
+                == [LocalDate("2026-12-01")!])
+        #expect(HouseholdSession.extraReminderMonths(today: LocalDate("2026-12-01")!)
+                == [LocalDate("2026-11-01")!, LocalDate("2027-01-01")!])
+    }
+
     @Test func monthEndUsesTheFrozenAmountOnceSettled() throws {
         var input = Sample.input(entries: Sample.novemberMilk, now: Sample.at("2026-12-01", 8))
         var settled = SettlementRecord(entityId: Sample.maid.id, householdId: Sample.household,

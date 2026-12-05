@@ -64,7 +64,8 @@ struct HomeView: View {
             entities: session.entities.state.value,
             schedules: session.entities.schedules,
             rates: session.entities.rates,
-            month: session.entries.state(for: today).value
+            months: ([today] + HouseholdSession.extraReminderMonths(today: today))
+                .map { session.entries.state(for: $0).value }
         )
     }
 
@@ -90,7 +91,9 @@ struct HomeView: View {
         if let error = session.lastError, error != .offline {
             app.show(error)
         }
-        // The day may have changed since the last rebuild even if the data hasn't.
+        // Next month (days logged ahead) and, on the 1st, last month; then rebuild, since
+        // the day may have changed even if the data hasn't.
+        await session.refreshExtraReminderMonths()
         await session.rebuildReminders()
     }
 
@@ -111,7 +114,7 @@ private struct ReminderKey: Equatable {
     let entities: [EntityRecord]?
     let schedules: [EntityScheduleRecord]
     let rates: [EntityRateRecord]
-    let month: EntryRepository.Month?
+    let months: [EntryRepository.Month?]
 }
 
 /// "Updated 9:41 am" next to the title, or a spinner while fetching.
