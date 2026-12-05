@@ -261,6 +261,21 @@ nonisolated struct AccountRecord: HouseholdRow, Hashable {
         case clientUpdatedAt = "client_updated_at"
         case deletedAt = "deleted_at"
     }
+
+    /// Every column, nulls included, so un-archiving or clearing last4 reaches the server.
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(householdId, forKey: .householdId)
+        try c.encode(name, forKey: .name)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(ownerMemberId, forKey: .ownerMemberId)
+        try c.encode(last4, forKey: .last4)
+        try c.encode(archivedAt, forKey: .archivedAt)
+        try c.encode(updatedBy, forKey: .updatedBy)
+        try c.encode(clientUpdatedAt, forKey: .clientUpdatedAt)
+        try c.encode(deletedAt, forKey: .deletedAt)
+    }
 }
 
 /// `category`, for the setup form's picker.
@@ -273,15 +288,16 @@ nonisolated struct CategoryRecord: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// `ledger`: append-only. It has no update or soft-delete columns, so those fields exist
-/// only to satisfy `HouseholdRow` and are never sent.
+/// only to satisfy `HouseholdRow` and are never sent. `created_at` is read, never sent
+/// (the server stamps it).
 nonisolated struct LedgerRecord: HouseholdRow, Hashable {
     static let table = "ledger"
     static let columns = """
-        id, household_id, date, kind, amount_paise, account_id, member_id, entity_id, \
-        settlement_id, entry_id, note
+        id, household_id, date, kind, amount_paise, account_id, member_id, category_id, \
+        entity_id, settlement_id, entry_id, note, reverses_id, transfer_group_id, created_at, created_by
         """
 
-    enum Kind: String, Codable, Sendable {
+    enum Kind: String, Codable, Sendable, CaseIterable {
         case billPayment = "bill_payment"
         case jobPayment = "job_payment"
         case renewal, expense, refund, transfer, adjustment
@@ -295,11 +311,18 @@ nonisolated struct LedgerRecord: HouseholdRow, Hashable {
     var amountPaise: Int64
     var accountId: UUID
     var memberId: UUID
+    var categoryId: UUID? = nil
     var entityId: UUID?
     var entryId: UUID?
     /// The bill a `bill_payment` pays.
     var settlementId: UUID? = nil
     var note: String?
+    /// The row this one undoes.
+    var reversesId: UUID? = nil
+    /// Shared by a transfer's two rows.
+    var transferGroupId: UUID? = nil
+    var createdAt: Timestamp? = nil
+    var createdBy: UUID? = nil
     var updatedBy: UUID? = nil
     var clientUpdatedAt: Timestamp? = nil
     var deletedAt: Timestamp? = nil
@@ -310,8 +333,43 @@ nonisolated struct LedgerRecord: HouseholdRow, Hashable {
         case amountPaise = "amount_paise"
         case accountId = "account_id"
         case memberId = "member_id"
+        case categoryId = "category_id"
         case entityId = "entity_id"
         case entryId = "entry_id"
         case settlementId = "settlement_id"
+        case reversesId = "reverses_id"
+        case transferGroupId = "transfer_group_id"
+        case createdAt = "created_at"
+        case createdBy = "created_by"
+    }
+
+    /// The columns a new row sets; nulls are left out (an insert, never an upsert).
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(householdId, forKey: .householdId)
+        try c.encode(date, forKey: .date)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(amountPaise, forKey: .amountPaise)
+        try c.encode(accountId, forKey: .accountId)
+        try c.encode(memberId, forKey: .memberId)
+        try c.encodeIfPresent(categoryId, forKey: .categoryId)
+        try c.encodeIfPresent(entityId, forKey: .entityId)
+        try c.encodeIfPresent(entryId, forKey: .entryId)
+        try c.encodeIfPresent(settlementId, forKey: .settlementId)
+        try c.encodeIfPresent(note, forKey: .note)
+        try c.encodeIfPresent(reversesId, forKey: .reversesId)
+        try c.encodeIfPresent(transferGroupId, forKey: .transferGroupId)
+    }
+
+    /// A row that undoes this one exactly: same kind, account, member, category, links and
+    /// date, the opposite amount (the server checks this).
+    func reversal(note: String? = nil) -> LedgerRecord {
+        LedgerRecord(
+            id: UUID(), householdId: householdId, date: date, kind: kind, amountPaise: -amountPaise,
+            accountId: accountId, memberId: memberId, categoryId: categoryId, entityId: entityId,
+            entryId: entryId, settlementId: settlementId, note: note, reversesId: id,
+            transferGroupId: transferGroupId
+        )
     }
 }

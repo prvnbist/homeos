@@ -177,6 +177,7 @@ final class DataService {
         case equals(String, String)
         case onOrAfter(String, LocalDate)
         case onOrBefore(String, LocalDate)
+        case oneOf(String, [String])
     }
 
     /// `select <columns> from <table> where household_id = … and deleted_at is null`,
@@ -202,6 +203,7 @@ final class DataService {
                 case .equals(let column, let value): query = query.eq(column, value: value)
                 case .onOrAfter(let column, let date): query = query.gte(column, value: date.description)
                 case .onOrBefore(let column, let date): query = query.lte(column, value: date.description)
+                case .oneOf(let column, let values): query = query.in(column, values: values)
                 }
             }
             return try await query
@@ -252,7 +254,7 @@ final class DataService {
     }
 
     /// Calls a Postgres function through PostgREST (`/rpc/<name>`) and ignores its result.
-    func call(_ function: String, _ params: [String: String]) async throws(DataError) {
+    func call(_ function: String, _ params: some Encodable & Sendable) async throws(DataError) {
         do {
             try await client.rpc(function, params: params).execute()
         } catch {
@@ -263,13 +265,33 @@ final class DataService {
     /// Plain insert, for append-only tables (`ledger`) that refuse updates.
     @discardableResult
     func insert<Row: HouseholdRow>(_ row: Row) async throws(DataError) -> Row? {
-        let stamped = stamp.apply(to: row)
+        try await insert([row]).first
+    }
+
+    /// Inserts several rows in one request, so they are stored together or not at all (a
+    /// transfer's two legs, or their two reversals).
+    @discardableResult
+    func insert<Row: HouseholdRow>(_ rows: [Row]) async throws(DataError) -> [Row] {
+        let stamped = rows.map { stamp.apply(to: $0) }
         do {
-            let stored: [Row] = try await client.from(Row.table)
+            return try await client.from(Row.table)
                 .insert(stamped, returning: .representation)
                 .execute()
                 .value
-            return stored.first
+        } catch {
+            throw DataError.from(error)
+        }
+    }
+
+    /// Whether any row of `table` has `column = value` (one `HEAD` request with a count).
+    func exists(in table: String, where column: String, equals value: UUID) async throws(DataError) -> Bool {
+        do {
+            let response = try await client.from(table)
+                .select("id", head: true, count: .exact)
+                .eq("household_id", value: member.householdId.uuidString.lowercased())
+                .eq(column, value: value.uuidString.lowercased())
+                .execute()
+            return (response.count ?? 0) > 0
         } catch {
             throw DataError.from(error)
         }

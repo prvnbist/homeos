@@ -12,6 +12,7 @@ final class HouseholdSession {
     let entities: EntityRepository
     let entries: EntryRepository
     let accounts: AccountRepository
+    let ledger: LedgerRepository
 
     init(data: DataService) {
         self.member = data.member
@@ -20,6 +21,7 @@ final class HouseholdSession {
         self.entities = EntityRepository(data: data)
         self.entries = EntryRepository(data: data)
         self.accounts = AccountRepository(data: data)
+        self.ledger = LedgerRepository(data: data)
     }
 
     /// Re-fetches everything the shell shows. Called on appear, on foreground and on

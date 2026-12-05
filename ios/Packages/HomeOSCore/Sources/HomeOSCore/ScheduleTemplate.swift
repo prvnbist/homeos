@@ -55,7 +55,8 @@ public enum ScheduleTemplate: Hashable, Sendable {
         self = ScheduleTemplate(rule) ?? .custom(text)
     }
 
-    init?(_ rule: RRule) {
+    /// The template a parsed rule matches, or nil when the form can't show it.
+    public init?(_ rule: RRule) {
         switch rule.frequency {
         case .daily where rule.interval == 1:
             self = rule.byDay.isEmpty || rule.byDay.count == 7 ? .daily : .weekdays(rule.byDay)

@@ -199,9 +199,13 @@ struct EntityFormView: View {
                 Text("None").tag(UUID?.none)
                 ForEach(session.accounts.categories) { Text($0.name).tag(Optional($0.id)) }
             }
-            Picker("Pays from", selection: $model.defaultAccountId) {
+            Picker(model.billing == .perCycle ? "Charged to" : "Pays from", selection: $model.defaultAccountId) {
                 Text("None").tag(UUID?.none)
-                ForEach(session.accounts.usable) { Text($0.name).tag(Optional($0.id)) }
+                ForEach(session.accounts.usable) { Text($0.displayName).tag(Optional($0.id)) }
+                // An archived account already chosen stays visible so the picker can show it.
+                if let chosen = session.accounts.account(model.defaultAccountId), chosen.archivedAt != nil {
+                    Text("\(chosen.displayName) (archived)").tag(Optional(chosen.id))
+                }
             }
             if model.type == .help {
                 TextField("Phone", text: $model.phone)
