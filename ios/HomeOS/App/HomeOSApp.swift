@@ -12,6 +12,9 @@ struct HomeOSApp: App {
                 .environment(network)
                 .tint(Theme.accent)
         }
+        .backgroundTask(.appRefresh(ReminderCenter.refreshTaskId)) {
+            await app.backgroundRefresh()
+        }
     }
 }
 

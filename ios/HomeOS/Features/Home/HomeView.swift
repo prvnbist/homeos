@@ -41,8 +41,31 @@ struct HomeView: View {
         .environment(session)
         .task { await refresh() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refresh() } }
+            switch phase {
+            case .active: Task { await refresh() }
+            case .background: ReminderCenter.scheduleAppRefresh()
+            default: break
+            }
         }
+        // Any change to what the reminders read rebuilds them, a second after the last
+        // change (a new key cancels the waiting task).
+        .task(id: reminderKey) {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await session.rebuildReminders()
+        }
+    }
+
+    /// What the reminders are worked out from, as fetched.
+    private var reminderKey: ReminderKey {
+        let today = LocalDate.today()
+        return ReminderKey(
+            today: today,
+            entities: session.entities.state.value,
+            schedules: session.entities.schedules,
+            rates: session.entities.rates,
+            month: session.entries.state(for: today).value
+        )
     }
 
     private var header: some View {
@@ -67,6 +90,8 @@ struct HomeView: View {
         if let error = session.lastError, error != .offline {
             app.show(error)
         }
+        // The day may have changed since the last rebuild even if the data hasn't.
+        await session.rebuildReminders()
     }
 
     /// "Wednesday, 2 December".
@@ -79,6 +104,14 @@ struct HomeView: View {
         style.timeZone = calendar.timeZone
         return day.formatted(style.weekday(.wide).day().month(.wide))
     }
+}
+
+private struct ReminderKey: Equatable {
+    let today: LocalDate
+    let entities: [EntityRecord]?
+    let schedules: [EntityScheduleRecord]
+    let rates: [EntityRateRecord]
+    let month: EntryRepository.Month?
 }
 
 /// "Updated 9:41 am" next to the title, or a spinner while fetching.

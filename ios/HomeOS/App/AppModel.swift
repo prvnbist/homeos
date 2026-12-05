@@ -57,7 +57,17 @@ final class AppModel {
         // as an expired session.
         banner = nil
         state = .signedOut
+        ReminderCenter.clear()
         await auth?.logout()
+    }
+
+    /// Background app refresh: fetch the latest data, then rebuild the reminders, so a
+    /// nudge for a day the other member already logged is taken back.
+    func backgroundRefresh() async {
+        ReminderCenter.scheduleAppRefresh()
+        guard let session else { return }
+        await session.refreshForReminders()
+        await session.rebuildReminders()
     }
 
     /// Runs a write. A refused or failed write shows its message; either way the screen
@@ -91,6 +101,7 @@ final class AppModel {
                 guard let self, self.session != nil else { continue }
                 await auth.logout()
                 self.state = .signedOut
+                ReminderCenter.clear()
                 self.banner = BannerMessage(text: DataError.sessionExpired.message)
             }
         }

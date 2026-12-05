@@ -31,6 +31,12 @@ struct SettingsView: View {
                         Label("Accounts", systemImage: "building.columns")
                     }
                     .accessibilityIdentifier("settings.accounts")
+                    NavigationLink {
+                        NotificationSettingsView()
+                    } label: {
+                        Label("Reminders", systemImage: "bell")
+                    }
+                    .accessibilityIdentifier("settings.reminders")
                 }
                 Section {
                     Button("Log out", role: .destructive) { confirmLogout = true }
