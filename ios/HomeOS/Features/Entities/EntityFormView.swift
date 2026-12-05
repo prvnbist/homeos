@@ -256,6 +256,12 @@ struct EntityFormView: View {
             try await session.entities.save(rows.entity, schedule: rows.schedule, rate: rows.rate,
                                             resumeSchedules: resumeSchedules)
             if let onSaved { onSaved(rows.entity) } else { dismiss() }
+            // Once there is something to remind about, ask (only the first time).
+            Task {
+                if await NotificationPermission.requestIfNotAsked() {
+                    await session.rebuildReminders()
+                }
+            }
         } catch {
             app.show(error)
         }

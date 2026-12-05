@@ -13,6 +13,9 @@ final class HouseholdSession {
     let entries: EntryRepository
     let accounts: AccountRepository
     let ledger: LedgerRepository
+    /// The reminder generation this session was signed in under. A sign-out moves it on,
+    /// so this session's rebuilds, even ones started later, schedule nothing.
+    let reminderGeneration = ReminderCenter.generation
 
     init(data: DataService) {
         self.member = data.member
