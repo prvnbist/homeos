@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. Work follows the phased plan in `.docs/`: phases 00–06 are done (backend, core money logic, iOS shell, Delivery and Help, Settle and Calendar, Subscriptions, Ledger and Accounts); phase 07 (Reminders: local notifications, `ios/HomeOS/Notifications/`) is built on `phase/07-reminders` and awaiting review. Update this file as phases land, and mark each command below as verified once it has been run.
+HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. Work follows the phased plan in `.docs/`: all phases, 00–07, are done and merged to `main` (backend, core money logic, iOS shell, Delivery and Help, Settle and Calendar, Subscriptions, Ledger and Accounts, and Reminders as local notifications in `ios/HomeOS/Notifications/`), which completes V1. The reminders have not yet been checked firing on a device. Update this file as new work lands, and mark each command below as verified once it has been run.
 
 ## Rules
 
