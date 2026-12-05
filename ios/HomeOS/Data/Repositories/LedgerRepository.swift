@@ -7,6 +7,8 @@ import Observation
 @Observable
 final class LedgerRepository {
     private(set) var months: [LocalDate: Loadable<[LedgerRecord]>] = [:]
+    /// The month each paid bill is for (settlement id → its month), for "Milk · November bill".
+    private(set) var billMonths: [UUID: LocalDate] = [:]
     private let data: DataService
 
     init(data: DataService) {
@@ -38,10 +40,24 @@ final class LedgerRepository {
                 )
                 months[month]?.value = rows
                 months[month]?.error = nil
+                await loadBillMonths(for: rows)
             } catch {
                 months[month]?.error = DataError.from(error)
             }
         } while stale.contains(month)
+    }
+
+    /// Fetches the months of settlements these rows pay that aren't known yet. A failure
+    /// only costs the month in a row's title, so it is ignored.
+    private func loadBillMonths(for rows: [LedgerRecord]) async {
+        let missing = Set(rows.compactMap(\.settlementId)).subtracting(billMonths.keys)
+        guard !missing.isEmpty else { return }
+        let settlements = try? await data.rows(
+            SettlementRecord.self, from: SettlementRecord.table, columns: SettlementRecord.columns,
+            where: [.oneOf("id", missing.map { $0.uuidString.lowercased() })],
+            orderBy: "month", softDeletes: false
+        )
+        for settlement in settlements ?? [] { billMonths[settlement.id] = settlement.month }
     }
 
     /// Adds rows in one request (a transfer's legs, or reversals), then re-fetches the

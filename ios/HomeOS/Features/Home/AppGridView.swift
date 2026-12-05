@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The mini-apps on the home screen.
 enum MiniApp: String, CaseIterable, Hashable, Identifiable {
-    case deliveries, help, subscriptions, ledger, calendar
+    case deliveries, help, subscriptions, ledger, calendar, accounts
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum MiniApp: String, CaseIterable, Hashable, Identifiable {
         case .subscriptions: "Subscriptions"
         case .ledger: "Ledger"
         case .calendar: "Calendar"
+        case .accounts: "Accounts"
         }
     }
 
@@ -23,6 +24,7 @@ enum MiniApp: String, CaseIterable, Hashable, Identifiable {
         case .subscriptions: "arrow.2.squarepath"
         case .ledger: "list.bullet.rectangle"
         case .calendar: "calendar"
+        case .accounts: "creditcard"
         }
     }
 
@@ -34,6 +36,7 @@ enum MiniApp: String, CaseIterable, Hashable, Identifiable {
         case .subscriptions: SubscriptionListView()
         case .ledger: LedgerView()
         case .calendar: CalendarView()
+        case .accounts: AccountsView()
         }
     }
 }

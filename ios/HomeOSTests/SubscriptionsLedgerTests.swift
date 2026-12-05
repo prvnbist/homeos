@@ -106,8 +106,11 @@ private enum Sample {
         let month = LedgerMonth(rows: rows)
         #expect(month.spendPaise == 50000)
         #expect(month.transferredPaise == 500000)
-        let items = month.days.flatMap(\.items)
+        let items = month.days().flatMap(\.items)
         #expect(items.count == 2)
+        #expect(month.days(showing: .transfers).flatMap(\.items).count == 1)
+        #expect(month.days(showing: .expenses).flatMap(\.items).map(\.kind) == [.expense])
+        #expect(month.days(showing: .refunds).isEmpty)
         #expect(items.contains { if case .transfer(let out, let into) = $0 {
             out.accountId == Sample.hdfc && into.accountId == Sample.cash
         } else { false } })
@@ -120,7 +123,7 @@ private enum Sample {
         #expect(month.spendPaise == -10000)
         #expect(month.isReversed(.row(mistake)))
         #expect(!month.isReversed(.row(refund)))
-        #expect(month.days.flatMap(\.items).map(\.id) .sorted { $0.uuidString < $1.uuidString }
+        #expect(month.days().flatMap(\.items).map(\.id).sorted { $0.uuidString < $1.uuidString }
                 == [mistake.id, refund.id].sorted { $0.uuidString < $1.uuidString },
                 "the reversing row isn't listed on its own")
         #expect(month.spend { $0.categoryId }.isEmpty == false)

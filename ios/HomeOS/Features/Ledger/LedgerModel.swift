@@ -52,9 +52,9 @@ nonisolated struct LedgerMonth: Equatable, Sendable {
         item.rows.contains { reversedIds.contains($0.id) }
     }
 
-    /// Items newest day first; within a day, newest first.
-    var days: [(date: LocalDate, items: [LedgerItem])] {
-        let originals = rows.filter { $0.reversesId == nil }
+    /// Items newest day first; within a day, newest first. `filter` narrows them by kind.
+    func days(showing filter: LedgerFilter = .all) -> [(date: LocalDate, items: [LedgerItem])] {
+        let originals = rows.filter { $0.reversesId == nil && filter.includes($0.kind) }
         var items: [LedgerItem] = []
         var seenGroups: Set<UUID> = []
         for row in originals {
@@ -105,6 +105,35 @@ nonisolated struct LedgerMonth: Equatable, Sendable {
         return rows
             .filter { $0.kind == .transfer && $0.reversesId == nil && $0.amountPaise > 0 && !reversed.contains($0.id) }
             .reduce(0) { $0 + $1.amountPaise }
+    }
+}
+
+/// The chips above the list: All, Bills, Expenses, Refunds, Transfers.
+nonisolated enum LedgerFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, bills, expenses, refunds, transfers
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .bills: "Bills"
+        case .expenses: "Expenses"
+        case .refunds: "Refunds"
+        case .transfers: "Transfers"
+        }
+    }
+
+    /// Bills are everything paid for an entity (bills, jobs, renewals); adjustments sit
+    /// with expenses.
+    func includes(_ kind: LedgerRecord.Kind) -> Bool {
+        switch self {
+        case .all: true
+        case .bills: [.billPayment, .jobPayment, .renewal].contains(kind)
+        case .expenses: kind == .expense || kind == .adjustment
+        case .refunds: kind == .refund
+        case .transfers: kind == .transfer
+        }
     }
 }
 

@@ -177,6 +177,7 @@ final class DataService {
         case equals(String, String)
         case onOrAfter(String, LocalDate)
         case onOrBefore(String, LocalDate)
+        case oneOf(String, [String])
     }
 
     /// `select <columns> from <table> where household_id = … and deleted_at is null`,
@@ -202,6 +203,7 @@ final class DataService {
                 case .equals(let column, let value): query = query.eq(column, value: value)
                 case .onOrAfter(let column, let date): query = query.gte(column, value: date.description)
                 case .onOrBefore(let column, let date): query = query.lte(column, value: date.description)
+                case .oneOf(let column, let values): query = query.in(column, values: values)
                 }
             }
             return try await query

@@ -1,11 +1,13 @@
 import HomeOSCore
 import SwiftUI
 
-/// Subscriptions: the monthly cost of everything active, then each subscription with its
-/// next renewal. Paused and cancelled ones stay listed below with their history.
+/// Subscriptions ("Subscriptions" design): the monthly cost of everything active, the next
+/// renewals soonest first, and paused or cancelled ones with Resume.
 struct SubscriptionListView: View {
     @Environment(HouseholdSession.self) private var session
+    @Environment(AppModel.self) private var app
     @State private var adding = false
+    @State private var resuming: Set<UUID> = []
 
     private var today: LocalDate { LocalDate.today() }
 
@@ -16,26 +18,43 @@ struct SubscriptionListView: View {
         let inactive = summaries.filter { !$0.isActive }
 
         List {
-            if !active.isEmpty {
+            if !summaries.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(RupeeFormatter.string(paise: SubscriptionSummary.monthlyTotal(active)))
-                            .font(.largeTitle.bold().monospacedDigit())
-                            .accessibilityIdentifier("subscriptions.total")
-                        Text("a month for \(active.count) active · yearly plans ÷ 12")
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(countText(active: active.count, inactive: inactive))
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
+                        MonthlyCostCard(paise: SubscriptionSummary.monthlyTotal(active))
                     }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
-                Section("Active") {
-                    ForEach(active) { row($0) }
+            }
+            if !active.isEmpty {
+                Section("Next renewals") {
+                    ForEach(active) { summary in
+                        NavigationLink {
+                            SubscriptionDetailView(entityId: summary.entity.id)
+                        } label: {
+                            SubscriptionRow(summary: summary, account: accountName(summary.entity), today: today)
+                        }
+                        .accessibilityIdentifier("subscription.\(summary.entity.name)")
+                    }
                 }
             }
             if !inactive.isEmpty {
-                Section("Paused & cancelled") {
-                    ForEach(inactive) { row($0) }
+                Section(inactive.allSatisfy { $0.entity.status == .paused } ? "Paused" : "Paused & cancelled") {
+                    ForEach(inactive) { summary in
+                        NavigationLink {
+                            SubscriptionDetailView(entityId: summary.entity.id)
+                        } label: {
+                            InactiveRow(summary: summary, today: today,
+                                        isBusy: resuming.contains(summary.id)) {
+                                Task { await resume(summary.entity) }
+                            }
+                        }
+                        .accessibilityIdentifier("subscription.\(summary.entity.name)")
+                    }
                 }
             }
         }
@@ -67,13 +86,32 @@ struct SubscriptionListView: View {
         }
     }
 
-    private func row(_ summary: SubscriptionSummary) -> some View {
-        NavigationLink {
-            SubscriptionDetailView(entityId: summary.entity.id)
-        } label: {
-            SubscriptionRow(summary: summary, today: today)
+    /// "4 active · 1 paused".
+    private func countText(active: Int, inactive: [SubscriptionSummary]) -> String {
+        var parts = ["\(active) active"]
+        let paused = inactive.filter { $0.entity.status == .paused }.count
+        let cancelled = inactive.count - paused
+        if paused > 0 { parts.append("\(paused) paused") }
+        if cancelled > 0 { parts.append("\(cancelled) cancelled") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func accountName(_ entity: EntityRecord) -> String? {
+        session.accounts.account(entity.defaultAccountId)?.name
+    }
+
+    /// Resume straight from the list: active again, no last day.
+    private func resume(_ entity: EntityRecord) async {
+        var updated = entity
+        updated.status = .active
+        updated.endsOn = nil
+        resuming.insert(entity.id)
+        defer { resuming.remove(entity.id) }
+        do {
+            try await session.entities.save(updated)
+        } catch {
+            app.show(error)
         }
-        .accessibilityIdentifier("subscription.\(summary.entity.name)")
     }
 
     private func refresh() async {
@@ -83,43 +121,122 @@ struct SubscriptionListView: View {
     }
 }
 
-/// "Netflix · Renews 5 Jan · Monthly" with the price on file.
-private struct SubscriptionRow: View {
-    let summary: SubscriptionSummary
-    let today: LocalDate
+/// The green "Monthly cost" card.
+private struct MonthlyCostCard: View {
+    let paise: Int64
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Monthly cost")
+                .font(.footnote.weight(.semibold))
+            Text(RupeeFormatter.string(paise: paise))
+                .font(.largeTitle.bold().monospacedDigit())
+                .accessibilityIdentifier("subscriptions.total")
+            Text("Quarterly and yearly plans spread per month")
+                .font(.footnote)
+                .opacity(0.85)
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A rounded letter badge in the entity's colour.
+struct LetterBadge: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
+        Text(String(name.prefix(1)).uppercased())
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(color)
+            .frame(width: 36, height: 36)
+            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityHidden(true)
+    }
+}
+
+/// "Netflix · Monthly · ICICI credit card" with "₹649.00 / 14 Dec · 12 days".
+private struct SubscriptionRow: View {
+    let summary: SubscriptionSummary
+    let account: String?
+    let today: LocalDate
+
+    /// Renewals this close are shown in red with a countdown.
+    private static let soonDays = 14
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LetterBadge(name: summary.entity.name, color: EntityColor.color(for: summary.entity.id))
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.entity.name).font(.headline)
-                Text(detail)
-                    .font(.subheadline)
+                Text([summary.cycle, account].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                if let rate = summary.ratePaise {
-                    Text(RupeeFormatter.string(paise: rate))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                }
-                if let monthly = summary.monthlyCostPaise, monthly != summary.ratePaise, summary.isActive {
-                    Text("\(RupeeFormatter.string(paise: monthly))/mo")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Theme.secondaryText)
-                }
+                Text((summary.nextChargePaise ?? summary.ratePaise).map { RupeeFormatter.string(paise: $0) } ?? "—")
+                    .font(.headline.monospacedDigit())
+                Text(dateText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(isSoon ? Color.red : Theme.secondaryText)
             }
         }
         .padding(.vertical, 2)
     }
 
-    private var detail: String {
-        var parts: [String] = []
-        if let next = summary.nextRenewal {
-            parts.append(next == today ? "Renews today" : "Renews \(next.shortText(today: today))")
-        } else {
-            parts.append(summary.entity.status == .active ? "No upcoming renewal" : summary.entity.status.title)
+    private var daysLeft: Int? { summary.nextRenewal.map { today.days(to: $0) } }
+    private var isSoon: Bool { daysLeft.map { $0 <= Self.soonDays } ?? false }
+
+    private var dateText: String {
+        guard let next = summary.nextRenewal, let days = daysLeft else { return "No renewal" }
+        if days == 0 { return "Today" }
+        let date = next.shortText(today: today)
+        guard isSoon else { return date }
+        return days == 1 ? "\(date) · tomorrow" : "\(date) · \(days) days"
+    }
+}
+
+/// "Spotify · Monthly · paused since 4 Oct" with a Resume button.
+private struct InactiveRow: View {
+    let summary: SubscriptionSummary
+    let today: LocalDate
+    let isBusy: Bool
+    let onResume: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LetterBadge(name: summary.entity.name, color: Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.entity.name).font(.headline)
+                Text([summary.cycle, since].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer()
+            if isBusy {
+                ProgressView()
+            } else {
+                Button("Resume", action: onResume)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(.primary)
+                    .requiresConnection()
+                    .accessibilityIdentifier("subscription.resume.\(summary.entity.name)")
+            }
         }
-        if let cycle = summary.cycle { parts.append(cycle) }
-        return parts.joined(separator: " · ")
+        .padding(.vertical, 2)
+    }
+
+    /// "paused since 4 Oct": the day after its last billable day.
+    private var since: String {
+        let word = summary.entity.status == .cancelled ? "cancelled" : "paused"
+        guard let endsOn = summary.entity.endsOn else { return word }
+        return "\(word) since \(endsOn.adding(days: 1).shortText(today: today))"
     }
 }
