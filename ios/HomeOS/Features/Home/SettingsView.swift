@@ -25,6 +25,14 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink {
+                        AccountsView()
+                    } label: {
+                        Label("Accounts", systemImage: "building.columns")
+                    }
+                    .accessibilityIdentifier("settings.accounts")
+                }
+                Section {
                     Button("Log out", role: .destructive) { confirmLogout = true }
                         .accessibilityIdentifier("settings.logout")
                 }
