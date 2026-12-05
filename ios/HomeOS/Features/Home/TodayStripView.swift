@@ -19,10 +19,14 @@ struct TodayStripView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Today")
-                .font(.title3.bold())
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 8)
+            HStack {
+                Text("Today")
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                ExpenseButton()
+            }
+            .padding(.bottom, 8)
             content
         }
         .card()
