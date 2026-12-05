@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. Work follows the phased plan in `.docs/`: all phases, 00–07, are done and merged to `main` (backend, core money logic, iOS shell, Delivery and Help, Settle and Calendar, Subscriptions, Ledger and Accounts, and Reminders as local notifications in `ios/HomeOS/Notifications/`), which completes V1. The reminders have not yet been checked firing on a device. Update this file as new work lands, and mark each command below as verified once it has been run.
+HomeOS is a shared household iPhone app (Deliveries, Help, Subscriptions, Ledger, Calendar) for one household with two members. Work follows the phased plan in `.docs/`: all phases, 00–07, are done and merged to `main` (backend, core money logic, iOS shell, Delivery and Help, Settle and Calendar, Subscriptions, Ledger and Accounts, and Reminders as local notifications in `ios/HomeOS/Notifications/`), which completes V1. On the simulator (5 Dec 2026), the daily nudge fired at its set time and was cancelled both by logging today and by switching it off. The renewal and month-end reminders, and a log by the other member cancelling the nudge, have not yet been seen firing; nothing has been checked on a physical device. Update this file as new work lands, and mark each command below as verified once it has been run.
 
 ## Rules
 
