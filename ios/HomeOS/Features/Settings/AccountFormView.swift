@@ -111,13 +111,17 @@ struct AccountFormView: View {
                 }
 
                 Section {
-                    if hasPayments == false {
+                    if hasPayments == true {
+                        Text("This account has payments, so it can be archived but not deleted.")
+                            .foregroundStyle(Theme.secondaryText)
+                    } else if let charged = chargedTo.first {
+                        // The server refuses it too (guard_account_delete).
+                        Text("\(charged.name) is charged to this account. Pick another account for it, or archive this one.")
+                            .foregroundStyle(Theme.secondaryText)
+                    } else if hasPayments == false {
                         Button("Delete account", role: .destructive) { confirmDelete = true }
                             .disabled(saving)
                             .requiresConnection()
-                    } else if hasPayments == true {
-                        Text("This account has payments, so it can be archived but not deleted.")
-                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
             }
@@ -152,8 +156,18 @@ struct AccountFormView: View {
         }
         .task {
             guard let account else { return }
+            async let entities: Void = session.entities.refresh()
             hasPayments = try? await session.accounts.hasPayments(account.id)
+            await entities
         }
+    }
+
+    /// Deliveries, help and subscriptions that use this account as their default.
+    private var chargedTo: [EntityRecord] {
+        guard let account else { return [] }
+        return (session.entities.state.value ?? [])
+            .filter { $0.defaultAccountId == account.id }
+            .sorted { $0.name < $1.name }
     }
 
     private func save() async {
@@ -179,9 +193,11 @@ struct AccountFormView: View {
             try await session.accounts.delete(account)
             dismiss()
         } catch {
-            // The list was stale: a payment arrived since it was checked.
+            // What was checked is stale: a payment arrived, or something now uses the
+            // account as its default. Check again so the section says which.
             self.error = error
-            hasPayments = true
+            await session.entities.refresh()
+            hasPayments = try? await session.accounts.hasPayments(account.id)
         }
     }
 }

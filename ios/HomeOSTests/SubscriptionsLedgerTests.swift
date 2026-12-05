@@ -95,6 +95,81 @@ private enum Sample {
     }
 }
 
+@Suite struct SubscriptionResumeTests {
+    private static func version(_ entity: EntityRecord, _ rrule: String, from: String) -> EntityScheduleRecord {
+        EntityScheduleRecord(entityId: entity.id, householdId: Sample.household, rrule: rrule,
+                             effectiveFrom: LocalDate(from)!)
+    }
+
+    /// Bill input after resuming: the stored versions with the new ones upserted by id.
+    private static func resumedInput(_ stored: [EntityScheduleRecord], _ added: [EntityScheduleRecord]) -> BillInput {
+        var byId = Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0) })
+        for row in added { byId[row.id] = row }
+        return BillInput(billing: .perCycle, endsOn: nil,
+                         rates: [RateVersion(effectiveFrom: LocalDate("2026-08-01")!, ratePaise: 29900)],
+                         schedules: byId.values.compactMap(\.version))
+    }
+
+    @Test func pausedRenewalsStayOutOfTheBill() {
+        // Broadband renews on the 1st, paused after 28 Nov, resumed on 7 Dec.
+        let broadband = Sample.subscription("Broadband", status: .paused, endsOn: LocalDate("2026-11-28"))
+        let stored = [Self.version(broadband, "DTSTART:20260801\nRRULE:FREQ=MONTHLY", from: "2026-08-01")]
+        let added = SubscriptionResume.schedules(for: broadband, versions: stored, today: Sample.today)
+
+        let starts: [LocalDate] = [LocalDate("2026-11-29")!, Sample.today]
+        #expect(added.map(\.effectiveFrom) == starts)
+        #expect(added[0].rrule == "DTSTART:20261207\nRRULE:FREQ=MONTHLY", "no renewals in the pause")
+        #expect(added[1].rrule == stored[0].rrule, "the old schedule, still anchored on the 1st")
+
+        let input = Self.resumedInput(stored, added)
+        #expect(BillCalculator.renewalDates(input, month: LocalDate("2026-12-01")!).isEmpty,
+                "1 Dec fell in the pause, so December has no renewal")
+        let november = BillCalculator.renewalDates(input, month: LocalDate("2026-11-01")!)
+        #expect(november == [LocalDate("2026-11-01")!], "November's renewal, before the pause, stays")
+        let january = BillCalculator.renewalDates(input, month: LocalDate("2027-01-01")!)
+        #expect(january == [LocalDate("2027-01-01")!], "renewals return on their usual day")
+
+        let resumed = SubscriptionResume.resumed(broadband)
+        #expect(resumed.status == .active)
+        #expect(resumed.endsOn == nil)
+    }
+
+    @Test func aVersionStartedDuringThePauseIsQuietedToo() {
+        let phone = Sample.subscription("Phone", status: .paused, endsOn: LocalDate("2026-10-31"))
+        let stored = [
+            Self.version(phone, "DTSTART:20260801\nRRULE:FREQ=MONTHLY", from: "2026-08-01"),
+            Self.version(phone, "DTSTART:20261110\nRRULE:FREQ=MONTHLY", from: "2026-11-10"),
+        ]
+        let added = SubscriptionResume.schedules(for: phone, versions: stored, today: Sample.today)
+        let starts: [LocalDate] = [LocalDate("2026-11-01")!, LocalDate("2026-11-10")!, Sample.today]
+        #expect(added.map(\.effectiveFrom) == starts)
+        #expect(added[2].rrule == stored[1].rrule, "the version in effect today comes back")
+
+        let input = Self.resumedInput(stored, added)
+        #expect(BillCalculator.renewalDates(input, month: LocalDate("2026-11-01")!).isEmpty)
+        let december = BillCalculator.renewalDates(input, month: LocalDate("2026-12-01")!)
+        #expect(december == [LocalDate("2026-12-10")!], "10 Dec is after the resume, so it renews")
+    }
+
+    @Test func nothingToAddWhenNoRenewalDayWasSkipped() {
+        let schedule = "DTSTART:20260801\nRRULE:FREQ=MONTHLY"
+        let yesterday = Sample.subscription("A", status: .paused, endsOn: LocalDate("2026-12-06"))
+        #expect(SubscriptionResume.schedules(
+            for: yesterday, versions: [Self.version(yesterday, schedule, from: "2026-08-01")],
+            today: Sample.today).isEmpty, "paused through yesterday: no gap")
+
+        let noLastDay = Sample.subscription("B", status: .cancelled)
+        #expect(SubscriptionResume.schedules(
+            for: noLastDay, versions: [Self.version(noLastDay, schedule, from: "2026-08-01")],
+            today: Sample.today).isEmpty)
+
+        let future = Sample.subscription("C", endsOn: LocalDate("2027-01-31"))
+        #expect(SubscriptionResume.schedules(
+            for: future, versions: [Self.version(future, schedule, from: "2026-08-01")],
+            today: Sample.today).isEmpty, "a last day still ahead skipped nothing")
+    }
+}
+
 @Suite struct LedgerMonthTests {
     @Test func transfersAreNotSpendAndShowAsOneLine() {
         let group = UUID()
@@ -123,9 +198,11 @@ private enum Sample {
         #expect(month.spendPaise == -10000)
         #expect(month.isReversed(.row(mistake)))
         #expect(!month.isReversed(.row(refund)))
-        #expect(month.days().flatMap(\.items).map(\.id).sorted { $0.uuidString < $1.uuidString }
-                == [mistake.id, refund.id].sorted { $0.uuidString < $1.uuidString },
-                "the reversing row isn't listed on its own")
+        let items = month.days().flatMap(\.items)
+        let listed: Set<UUID> = Set(items.map(\.id))
+        let expected: Set<UUID> = [mistake.id, refund.id]
+        #expect(items.count == 2)
+        #expect(listed == expected, "the reversing row isn't listed on its own")
         #expect(month.spend { $0.categoryId }.isEmpty == false)
         #expect(month.spend { $0.categoryId }.contains { $0.key == Sample.groceries } == false,
                 "an undone category nets out of the totals")

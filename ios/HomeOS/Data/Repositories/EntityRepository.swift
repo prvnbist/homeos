@@ -106,12 +106,16 @@ final class EntityRepository {
 
     /// Saves an entity with any new schedule or rate version, entity first (the versions
     /// reference it), then re-fetches so every screen shows what the server kept.
+    /// `resumeSchedules` (an existing subscription being resumed, `SubscriptionResume`) are
+    /// written before the entity, so its `ends_on` is never cleared without them.
     func save(
         _ entity: EntityRecord,
         schedule: EntityScheduleRecord? = nil,
-        rate: EntityRateRecord? = nil
+        rate: EntityRateRecord? = nil,
+        resumeSchedules: [EntityScheduleRecord] = []
     ) async throws(DataError) {
         try await writing { () async throws(DataError) in
+            for version in resumeSchedules { try await data.save(version) }
             try await data.save(entity)
             if let schedule { try await data.save(schedule) }
             if let rate { try await data.save(rate) }

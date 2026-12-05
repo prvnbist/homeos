@@ -231,13 +231,16 @@ struct SubscriptionDetailView: View {
             updated.status = .cancelled
             updated.endsOn = today
         case .resume:
-            updated.status = .active
-            updated.endsOn = nil
+            break
         }
         saving = true
         defer { saving = false }
         do {
-            try await session.entities.save(updated)
+            if change == .resume {
+                try await session.entities.resume(entity, today: today)
+            } else {
+                try await session.entities.save(updated)
+            }
         } catch {
             app.show(error)
         }
