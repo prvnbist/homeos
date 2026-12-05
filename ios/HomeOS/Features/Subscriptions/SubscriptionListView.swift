@@ -100,15 +100,12 @@ struct SubscriptionListView: View {
         session.accounts.account(entity.defaultAccountId)?.name
     }
 
-    /// Resume straight from the list: active again, no last day.
+    /// Resume straight from the list: active again, no last day, paused days left unbilled.
     private func resume(_ entity: EntityRecord) async {
-        var updated = entity
-        updated.status = .active
-        updated.endsOn = nil
         resuming.insert(entity.id)
         defer { resuming.remove(entity.id) }
         do {
-            try await session.entities.save(updated)
+            try await session.entities.resume(entity, today: today)
         } catch {
             app.show(error)
         }

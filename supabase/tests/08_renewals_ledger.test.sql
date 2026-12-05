@@ -151,10 +151,20 @@ values (fixed_id_settlement('e0000000-0000-0000-0000-00000000000a', '2027-02-01'
         'settled', '11111111-1111-1111-1111-111111111111');
 select is(create_renewals('2027-02-05'), 1, 'Netflix''s settled February is skipped; NoCard still renews');
 
+-- A missed day is caught up by the next run.
+select is(create_recent_renewals('2027-03-07', 7), 2,
+  'a run on 7 Mar records the 5 Mar renewals it missed (Netflix and NoCard)');
+select is((select count(*)::int from renewal_entries where date = '2027-03-05'), 2, 'two entries on 5 Mar');
+select is((select count(*)::int from ledger where date = '2027-03-05'), 1, 'and Netflix''s ledger row');
+select is(create_recent_renewals('2027-03-08', 7), 0, 'the next run adds nothing again');
+select is(create_recent_renewals('2027-04-05', 0), 2, 'zero days back is just that day');
+select throws_ok($$select create_recent_renewals('2027-04-05', -1)$$, '22023', null,
+  'a negative look-back is refused');
+
 select is((select schedule from cron.job where jobname = 'create-renewals'), '40 18 * * *',
   'pg_cron runs it at 18:40 UTC (00:10 IST)');
 select is((select command from cron.job where jobname = 'create-renewals'),
-  'select public.create_renewals()', 'with today''s date');
+  'select public.create_recent_renewals()', 'for today and the 7 days before it');
 
 -- ---------------------------------------------------------------------------
 -- As alice
@@ -166,6 +176,8 @@ set local role authenticated;
 
 select throws_ok($$select create_renewals('2026-12-05')$$, '42501', null,
   'members can''t run the renewals job');
+select throws_ok($$select create_recent_renewals()$$, '42501', null,
+  'or its catch-up');
 
 -- edit_renewal
 select is((edit_renewal(fixed_id_entry('e0000000-0000-0000-0000-00000000000a', '2026-12-05', 'renewal'),
@@ -294,6 +306,27 @@ select throws_ok(
   $$update account set deleted_at = now(), client_updated_at = clock_timestamp() + interval '1 minute'
     where id = 'ac000000-0000-0000-0000-00000000000c'$$,
   '23514', null, 'but not deleted');
+
+-- An account something is charged to can't be deleted either, even with no payments yet.
+insert into account (id, household_id, name, kind) values
+  ('ac000000-0000-0000-0000-00000000000d', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Spare', 'card');
+update entity set default_account_id = 'ac000000-0000-0000-0000-00000000000d',
+                  client_updated_at = clock_timestamp() + interval '1 hour'
+where id = 'e0000000-0000-0000-0000-00000000000e';
+select throws_ok(
+  $$update account set deleted_at = now(), client_updated_at = clock_timestamp()
+    where id = 'ac000000-0000-0000-0000-00000000000d'$$,
+  '23514', 'NoCard is charged to this account. Pick another account for it, or archive this one.',
+  'an account a subscription is charged to can''t be deleted');
+update entity set default_account_id = null,
+                  client_updated_at = clock_timestamp() + interval '2 hours'
+where id = 'e0000000-0000-0000-0000-00000000000e';
+select lives_ok(
+  $$update account set deleted_at = now(), client_updated_at = clock_timestamp() + interval '1 minute'
+    where id = 'ac000000-0000-0000-0000-00000000000d'$$,
+  'once nothing uses it, it can be deleted');
+select isnt((select deleted_at from account where id = 'ac000000-0000-0000-0000-00000000000d'), null,
+  'and is');
 
 set local role postgres;
 select * from finish();

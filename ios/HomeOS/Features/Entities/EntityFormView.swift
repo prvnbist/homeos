@@ -246,10 +246,15 @@ struct EntityFormView: View {
             showProblem = true
             return
         }
+        // Bringing a paused subscription back keeps its paused days out of the bill.
+        let resumeSchedules = session.entities.entity(rows.entity.id).map {
+            session.entities.resumeSchedules(from: $0, to: rows.entity, today: model.today)
+        } ?? []
         saving = true
         defer { saving = false }
         do {
-            try await session.entities.save(rows.entity, schedule: rows.schedule, rate: rows.rate)
+            try await session.entities.save(rows.entity, schedule: rows.schedule, rate: rows.rate,
+                                            resumeSchedules: resumeSchedules)
             if let onSaved { onSaved(rows.entity) } else { dismiss() }
         } catch {
             app.show(error)
