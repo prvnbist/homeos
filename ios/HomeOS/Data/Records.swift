@@ -168,23 +168,67 @@ nonisolated struct EntryRecord: HouseholdRow, Hashable {
     }
 }
 
-/// `settlement`, read to know which months are locked. Settling arrives in Phase 05.
-nonisolated struct SettlementRecord: Codable, Hashable, Sendable, Identifiable {
+/// `settlement`: one entity's bill for one month, open or settled (locked). Fixed id:
+/// entity + month. The server owns `amount_due_paise`, `settled_at` and `settled_by`: it
+/// freezes them when the row becomes settled and clears them on unlock, so the app reads
+/// them but never sends them.
+nonisolated struct SettlementRecord: HouseholdRow, Hashable {
     static let table = "settlement"
-    static let columns = "id, entity_id, month, status, amount_due_paise"
+    static let columns = """
+        id, household_id, entity_id, month, status, amount_due_paise, settled_at, settled_by, \
+        updated_by, client_updated_at, deleted_at
+        """
+
+    enum Status: String, Codable, Sendable {
+        case open, settled
+    }
 
     let id: UUID
+    var householdId: UUID
     let entityId: UUID
     let month: LocalDate
-    let status: String
-    let amountDuePaise: Int64?
+    var status: Status
+    var amountDuePaise: Int64? = nil
+    var settledAt: Timestamp? = nil
+    var settledBy: UUID? = nil
+    var updatedBy: UUID? = nil
+    var clientUpdatedAt: Timestamp? = nil
+    var deletedAt: Timestamp? = nil
 
-    var isSettled: Bool { status == "settled" }
+    var isSettled: Bool { status == .settled && deletedAt == nil }
 
     enum CodingKeys: String, CodingKey {
         case id, month, status
+        case householdId = "household_id"
         case entityId = "entity_id"
         case amountDuePaise = "amount_due_paise"
+        case settledAt = "settled_at"
+        case settledBy = "settled_by"
+        case updatedBy = "updated_by"
+        case clientUpdatedAt = "client_updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    /// A new settlement on its fixed id.
+    init(entityId: UUID, householdId: UUID, month: LocalDate, status: Status) {
+        self.id = FixedID.settlement(entity: entityId, month: month)
+        self.householdId = householdId
+        self.entityId = entityId
+        self.month = month.firstOfMonth
+        self.status = status
+    }
+
+    /// The columns the app owns, nulls included; the frozen fields are left to the server.
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(householdId, forKey: .householdId)
+        try c.encode(entityId, forKey: .entityId)
+        try c.encode(month, forKey: .month)
+        try c.encode(status, forKey: .status)
+        try c.encode(updatedBy, forKey: .updatedBy)
+        try c.encode(clientUpdatedAt, forKey: .clientUpdatedAt)
+        try c.encode(deletedAt, forKey: .deletedAt)
     }
 }
 
@@ -232,6 +276,10 @@ nonisolated struct CategoryRecord: Codable, Hashable, Sendable, Identifiable {
 /// only to satisfy `HouseholdRow` and are never sent.
 nonisolated struct LedgerRecord: HouseholdRow, Hashable {
     static let table = "ledger"
+    static let columns = """
+        id, household_id, date, kind, amount_paise, account_id, member_id, entity_id, \
+        settlement_id, entry_id, note
+        """
 
     enum Kind: String, Codable, Sendable {
         case billPayment = "bill_payment"
@@ -249,6 +297,8 @@ nonisolated struct LedgerRecord: HouseholdRow, Hashable {
     var memberId: UUID
     var entityId: UUID?
     var entryId: UUID?
+    /// The bill a `bill_payment` pays.
+    var settlementId: UUID? = nil
     var note: String?
     var updatedBy: UUID? = nil
     var clientUpdatedAt: Timestamp? = nil
@@ -262,5 +312,6 @@ nonisolated struct LedgerRecord: HouseholdRow, Hashable {
         case memberId = "member_id"
         case entityId = "entity_id"
         case entryId = "entry_id"
+        case settlementId = "settlement_id"
     }
 }

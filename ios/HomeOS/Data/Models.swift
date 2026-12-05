@@ -211,7 +211,7 @@ extension LocalDate {
     }
 
     /// "December 2026".
-    var monthTitle: String {
+    nonisolated var monthTitle: String {
         var style = Date.FormatStyle(locale: Locale(identifier: "en_IN"), calendar: LocalDate.calendar)
         style.timeZone = LocalDate.calendar.timeZone
         return date.formatted(style.month(.wide).year())

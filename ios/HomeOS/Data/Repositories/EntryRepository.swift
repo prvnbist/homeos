@@ -128,6 +128,80 @@ final class EntryRepository {
         }
         await refresh(entry.date)
     }
+
+    /// Moves a day's entry to another day: the new day's entry first, then a soft delete
+    /// of the old one (an entry's date never changes). If the old one can't be removed,
+    /// the new one is removed again so the entry isn't left on both days.
+    func move(_ entry: EntryRecord, to moved: EntryRecord) async throws(DataError) {
+        var failure: DataError?
+        do throws(DataError) {
+            try await data.save(moved)
+            do throws(DataError) {
+                try await data.softDelete(entry)
+            } catch {
+                try? await data.softDelete(moved)
+                throw error
+            }
+        } catch {
+            failure = error
+        }
+        await refresh(entry.date)
+        if moved.date.firstOfMonth != entry.date.firstOfMonth { await refresh(moved.date) }
+        if let failure { throw failure }
+    }
+
+    // MARK: Settling
+
+    /// Every ledger row that pays one bill (one entity's month), oldest first.
+    func payments(for settlementId: UUID) async throws(DataError) -> [LedgerRecord] {
+        try await data.rows(
+            LedgerRecord.self, from: LedgerRecord.table, columns: LedgerRecord.columns,
+            where: [.equals("settlement_id", settlementId.uuidString.lowercased())],
+            orderBy: "date", softDeletes: false
+        )
+    }
+
+    /// Records a `bill_payment`. The settlement it points at is created (open) first if
+    /// it doesn't exist yet; an existing one, settled or not, is left as it is.
+    func pay(_ payment: LedgerRecord, toward settlement: SettlementRecord) async throws(DataError) {
+        do {
+            try await data.insertIfMissing(settlement)
+            try await data.insert(payment)
+        } catch {
+            await refresh(settlement.month)
+            throw error
+        }
+        await refresh(settlement.month)
+    }
+
+    /// Settles (locks) or unlocks a month by upserting its fixed-id settlement. The server
+    /// freezes the bill on settle and clears it on unlock.
+    func setStatus(_ status: SettlementRecord.Status, of settlement: SettlementRecord) async throws(DataError) {
+        var row = settlement
+        row.status = status
+        row.deletedAt = nil
+        do {
+            try await data.save(row)
+        } catch {
+            await refresh(settlement.month)
+            throw error
+        }
+        await refresh(settlement.month)
+    }
+
+    /// "Recalculate": the server reprices an open month's entries from the rate history.
+    func recalculate(entityId: UUID, month: LocalDate) async throws(DataError) {
+        do {
+            try await data.call("recalculate_month", [
+                "p_entity": entityId.uuidString.lowercased(),
+                "p_month": month.firstOfMonth.description,
+            ])
+        } catch {
+            await refresh(month)
+            throw error
+        }
+        await refresh(month)
+    }
 }
 
 /// The household's accounts and categories, for pickers.

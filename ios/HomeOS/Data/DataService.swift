@@ -180,19 +180,23 @@ final class DataService {
     }
 
     /// `select <columns> from <table> where household_id = … and deleted_at is null`,
-    /// narrowed by `filters`.
+    /// narrowed by `filters`. Pass `softDeletes: false` for a table with no `deleted_at`
+    /// (`ledger`, which is append-only).
     func rows<Row: Decodable & Sendable>(
         _ type: Row.Type,
         from table: String,
         columns: String,
         where filters: [Filter] = [],
-        orderBy: String = "created_at"
+        orderBy: String = "created_at",
+        softDeletes: Bool = true
     ) async throws(DataError) -> [Row] {
         do {
             var query = client.from(table)
                 .select(columns)
                 .eq("household_id", value: member.householdId.uuidString.lowercased())
-                .is("deleted_at", value: nil)
+            if softDeletes {
+                query = query.is("deleted_at", value: nil)
+            }
             for filter in filters {
                 switch filter {
                 case .equals(let column, let value): query = query.eq(column, value: value)
@@ -231,6 +235,29 @@ final class DataService {
         var row = row
         row.deletedAt = Timestamp()
         return try await save(row)
+    }
+
+    /// Inserts `row` unless a row with its id already exists, in which case the stored row
+    /// is left exactly as it is (`on conflict do nothing`). For fixed-id rows that a write
+    /// needs to exist but must not change, such as the settlement a payment points at.
+    func insertIfMissing<Row: HouseholdRow>(_ row: Row) async throws(DataError) {
+        let stamped = stamp.apply(to: row)
+        do {
+            try await client.from(Row.table)
+                .upsert(stamped, onConflict: "id", returning: .minimal, ignoreDuplicates: true)
+                .execute()
+        } catch {
+            throw DataError.from(error)
+        }
+    }
+
+    /// Calls a Postgres function through PostgREST (`/rpc/<name>`) and ignores its result.
+    func call(_ function: String, _ params: [String: String]) async throws(DataError) {
+        do {
+            try await client.rpc(function, params: params).execute()
+        } catch {
+            throw DataError.from(error)
+        }
     }
 
     /// Plain insert, for append-only tables (`ledger`) that refuse updates.
