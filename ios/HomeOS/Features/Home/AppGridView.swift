@@ -31,7 +31,7 @@ enum MiniApp: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .deliveries: DeliveryListView()
         case .help: HelpListView()
-        case .subscriptions: SubscriptionsView()
+        case .subscriptions: SubscriptionListView()
         case .ledger: LedgerView()
         case .calendar: CalendarView()
         }

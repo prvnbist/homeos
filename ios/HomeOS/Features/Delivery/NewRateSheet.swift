@@ -37,7 +37,9 @@ struct NewRateSheet: View {
                     LocalDatePicker(title: "Starts", date: $from)
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        if from < LocalDate.today() {
+                        if entity.billing == .perCycle {
+                            Text("Renewals on or after \(from.shortText()) are charged the new price. Renewal dates don’t change, and renewals already recorded keep their amount.")
+                        } else if from < LocalDate.today() {
                             Text("Entries from \(from.shortText()) in months not yet settled will be repriced.")
                         }
                         if needsFirstOfMonth {
@@ -49,7 +51,7 @@ struct NewRateSheet: View {
                     }
                 }
             }
-            .navigationTitle(entity.billing == .perMonth ? "New salary" : "New rate")
+            .navigationTitle(entity.billing == .perMonth ? "New salary" : entity.billing == .perCycle ? "New price" : "New rate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

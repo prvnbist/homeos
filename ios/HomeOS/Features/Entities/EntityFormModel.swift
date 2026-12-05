@@ -183,6 +183,8 @@ final class EntityFormModel {
         }
         if showsSchedule, case .weekdays(let days) = schedule, days.isEmpty { return "Pick at least one day." }
         if billing == .perCycle, schedule == .none { return "Pick how often it renews." }
+        // Renewals are recorded in the ledger from this account, so it can't be left out.
+        if billing == .perCycle, defaultAccountId == nil { return "Pick the account it’s charged to." }
         if showsRate {
             if ratePaise == nil { return "Enter the rate in rupees, e.g. 68.50." }
             if billing == .perMonth, !prorate, rateFrom.day != 1 {
