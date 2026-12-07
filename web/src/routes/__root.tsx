@@ -1,6 +1,7 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
 import { UpdatePrompt } from "../pwa/UpdatePrompt";
 import { AppFrame } from "../ui/AppFrame";
+import { IosInstallHint } from "../ui/IosInstallHint";
 import { OfflineBanner } from "../ui/OfflineBanner";
 import styles from "./__root.module.css";
 
@@ -16,6 +17,7 @@ function Root() {
       <div className={styles.banners}>
         <UpdatePrompt />
         <OfflineBanner />
+        <IosInstallHint />
       </div>
       <Outlet />
     </AppFrame>
