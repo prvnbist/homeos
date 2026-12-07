@@ -1,8 +1,19 @@
 // The shared fixtures in shared/fixtures/ that Swift and SQL are also tested against.
 // They are imported in place (shared/fixtures is a symlink), never copied into web/.
 import { describe, expect, it } from "vite-plus/test";
+import fixedIds from "../../../shared/fixtures/fixed_ids.json";
 import money from "../../../shared/fixtures/money.json";
 import rrule from "../../../shared/fixtures/rrule.json";
+import {
+  FIXED_ID_NAMESPACE,
+  entryDayId,
+  entryRenewalId,
+  ledgerRenewalId,
+  makeFixedId,
+  rateId,
+  scheduleId,
+  settlementId,
+} from "./fixedId";
 import { LocalDate } from "./localDate";
 import { amount, prorate } from "./money";
 import { RRule, RRuleError } from "./rrule";
@@ -34,6 +45,41 @@ describe("money.json", () => {
         expect(prorate(rate_paise, days, cycle_days)).toBe(amount_paise);
       },
     );
+  });
+});
+
+describe("fixed_ids.json", () => {
+  it("uses the same namespace", () => {
+    expect(FIXED_ID_NAMESPACE).toBe(fixedIds.namespace);
+  });
+
+  describe("cases", () => {
+    it.each(fixedIds.cases)("$name", ({ name, uuid }) => {
+      expect(makeFixedId(name)).toBe(uuid);
+    });
+  });
+
+  describe("builders", () => {
+    const b = fixedIds.builders;
+    const cases: [string, () => string, string][] = [
+      ["entryDay", () => entryDayId(b.entity, date(b.entry_day.date)), b.entry_day.uuid],
+      [
+        "entryRenewal",
+        () => entryRenewalId(b.entity, date(b.entry_renewal.date)),
+        b.entry_renewal.uuid,
+      ],
+      ["settlement", () => settlementId(b.entity, date(b.settlement.month)), b.settlement.uuid],
+      ["rate", () => rateId(b.entity, date(b.rate.date)), b.rate.uuid],
+      ["schedule", () => scheduleId(b.entity, date(b.schedule.date)), b.schedule.uuid],
+      [
+        "ledgerRenewal",
+        () => ledgerRenewalId(b.entity, date(b.ledger_renewal.date)),
+        b.ledger_renewal.uuid,
+      ],
+    ];
+    it.each(cases)("%s", (_name, build, uuid) => {
+      expect(build()).toBe(uuid);
+    });
   });
 });
 
