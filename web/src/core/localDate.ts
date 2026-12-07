@@ -169,4 +169,9 @@ export class LocalDate {
   toJSON(): string {
     return this.toString();
   }
+
+  /** `yyyymmdd`, the iCalendar DATE form (Swift's `compact`, from ScheduleTemplate.swift). */
+  get compact(): string {
+    return this.toString().replaceAll("-", "");
+  }
 }
