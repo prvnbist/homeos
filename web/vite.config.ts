@@ -48,5 +48,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // tests/e2e is Playwright's (`vp exec playwright test`).
+    exclude: ["**/node_modules/**", "tests/e2e/**"],
   },
 });
