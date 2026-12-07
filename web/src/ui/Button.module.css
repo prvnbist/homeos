@@ -1,0 +1,70 @@
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button[data-size="large"] {
+  min-height: 52px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  font-size: var(--text-headline);
+}
+
+.button[data-size="pill"] {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: var(--text-subhead);
+}
+
+/* A pill looks 36 px tall but takes taps over 44 px. */
+.button[data-size="pill"]::after {
+  content: "";
+  position: absolute;
+  inset: calc((36px - var(--tap-min)) / 2) 0;
+}
+
+.button[data-variant="primary"] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.button[data-variant="secondary"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.button[data-variant="outline"] {
+  background: var(--color-card);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.button[data-variant="plain"] {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.button:active:not(:disabled) {
+  opacity: 0.7;
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.full {
+  width: 100%;
+}

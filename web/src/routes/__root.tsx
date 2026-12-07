@@ -1,9 +1,18 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { AppFrame } from "../ui/AppFrame";
 
 export const Route = createRootRoute({
-  component: Outlet,
+  component: Root,
   notFoundComponent: NotFound,
 });
+
+function Root() {
+  return (
+    <AppFrame>
+      <Outlet />
+    </AppFrame>
+  );
+}
 
 function NotFound() {
   return (
