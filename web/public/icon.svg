@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Placeholder HomeOS icon: a white "H" on the accent green. Drawn with rectangles so it
+       rasterises the same everywhere. Replace when real artwork exists. -->
+  <rect width="512" height="512" fill="#1e6b52"/>
+  <g fill="#ffffff">
+    <rect x="166" y="146" width="48" height="220" rx="10"/>
+    <rect x="298" y="146" width="48" height="220" rx="10"/>
+    <rect x="200" y="232" width="112" height="48"/>
+  </g>
+</svg>

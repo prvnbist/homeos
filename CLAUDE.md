@@ -41,7 +41,7 @@ Commands marked "verified" have been run in this repo. Confirm the others work b
 - Seed the household: `node --env-file=.env supabase/seed/create_household.mjs --household "Home" --member <user> "<Name>" ...` (codes are asked for at a hidden prompt; re-running resets codes)
 - Test household (verified): "Test Home" with members `test-a` and `test-b`, for agent and manual app tests. Their codes are in `.docs/test-household.md` (git-ignored). Reset it to its freshly seeded state with `npx -y supabase@3.5.0 db query --remote --yes -f supabase/seed/reset_test_household.sql`; the script refuses to touch a household with non-test members.
 - Deploy the login function: `supabase functions deploy login`
-- Web app, run from `web/` (verified): `vp install`, `vp check` (format, lint, type check), `vp test --run` (Vitest, jsdom), `vp build` (to `web/dist`). Dev server: `vp dev`, or the `web-dev` entry in `.claude/launch.json` for the browser pane (port 5173).
+- Web app, run from `web/` (verified): `vp install`, `vp check` (format, lint, type check), `vp test --run` (Vitest, jsdom), `vp build` (to `web/dist`). Dev server: `vp dev`, or the `web-dev` entry in `.claude/launch.json` for the browser pane (port 5173); it never registers a service worker. Built app with its service worker: `vp build`, then `vp preview` or the `web-preview` entry (port 4173, verified). Regenerate the PWA icons from `web/public/icon.svg` with `vp dlx @vite-pwa/assets-generator` (reads `web/pwa-assets.config.mjs`, verified).
 
 ## Architecture: rules that span files
 

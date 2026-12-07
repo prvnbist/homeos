@@ -1,6 +1,8 @@
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, lazyPlugins } from "vite-plus";
+import { pwaOptions } from "./src/pwa/pwaOptions.ts";
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -41,6 +43,7 @@ export default defineConfig({
   plugins: lazyPlugins(() => [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
+    VitePWA(pwaOptions),
   ]),
   test: {
     environment: "jsdom",

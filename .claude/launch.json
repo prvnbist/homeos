@@ -6,6 +6,12 @@
       "runtimeExecutable": "vp",
       "runtimeArgs": ["-C", "web", "dev", "--port", "5173", "--strictPort"],
       "port": 5173
+    },
+    {
+      "name": "web-preview",
+      "runtimeExecutable": "vp",
+      "runtimeArgs": ["-C", "web", "preview", "--port", "4173", "--strictPort"],
+      "port": 4173
     }
   ]
 }
