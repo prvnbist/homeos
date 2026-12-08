@@ -1,22 +1,91 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
+import { AuthProvider } from "./auth/AuthProvider";
+import { SESSION_ENDED_MESSAGE } from "./auth/session";
 import { createAppRouter } from "./router";
+import { fakeSession, memoryStorage, signedInStorage } from "./test/fakeSession";
 
-function renderAt(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  render(<RouterProvider router={router} />);
+function renderAt(path: string, { signedIn }: { signedIn: boolean }) {
+  const { session, auth, storage } = fakeSession(signedIn ? signedInStorage() : memoryStorage());
+  session.restore();
+  const router = createAppRouter(session, createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <AuthProvider session={session} router={router}>
+      <RouterProvider router={router} />
+    </AuthProvider>,
+  );
+  return { router, session, auth, storage };
 }
 
-describe("routes", () => {
-  it("shows the blank Home at /", async () => {
-    renderAt("/");
-    expect(await screen.findByRole("heading", { name: "HomeOS" })).toBeInTheDocument();
+const at = (router: ReturnType<typeof renderAt>["router"]) => router.state.location.href;
+
+describe("signed out", () => {
+  it("sends Home to Log in without a redirect", async () => {
+    const { router } = renderAt("/", { signedIn: false });
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(at(router)).toBe("/login");
   });
 
-  it("shows the not-found page for an unknown path", async () => {
-    renderAt("/nope");
+  it("remembers where it was going in ?redirect=", async () => {
+    // Home is the only guarded route so far; with a query it is not the default target.
+    const { router } = renderAt("/?tab=x", { signedIn: false });
+    await screen.findByRole("heading", { name: "Log in" });
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({ redirect: "/?tab=x" });
+  });
+
+  it("still shows the not-found page", async () => {
+    renderAt("/nope", { signedIn: false });
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute("href", "/");
+  });
+});
+
+describe("signed in", () => {
+  it("shows Home with the member's name", async () => {
+    renderAt("/", { signedIn: true });
+    expect(await screen.findByText("Signed in as Test A")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "HomeOS" })).toBeInTheDocument();
+  });
+
+  it("sends Log in to Home, or to a remembered path on this site", async () => {
+    const home = renderAt("/login", { signedIn: true });
+    await screen.findByText("Signed in as Test A");
+    expect(at(home.router)).toBe("/");
+  });
+
+  it("follows a same-site redirect and refuses others", async () => {
+    const kept = renderAt("/login?redirect=%2Fnope%3Fa%3D1", { signedIn: true });
+    await waitFor(() => expect(at(kept.router)).toBe("/nope?a=1"));
+
+    for (const target of ["//evil.example", "https://evil.example/", "/\\evil.example"]) {
+      const refused = renderAt(`/login?redirect=${encodeURIComponent(target)}`, {
+        signedIn: true,
+      });
+      await waitFor(() => expect(at(refused.router)).toBe("/"));
+    }
+  });
+
+  it("logs out to Log in and clears what was stored", async () => {
+    const { router, storage, auth } = renderAt("/", { signedIn: true });
+    await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(at(router)).toBe("/login");
+    expect(storage.map.size).toBe(0);
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("drops to Log in with the message when the server ends the session", async () => {
+    const { router, session, auth } = renderAt("/", { signedIn: true });
+    session.start(new EventTarget());
+    await screen.findByText("Signed in as Test A");
+
+    auth.emit("SIGNED_OUT");
+    expect(await screen.findByRole("alert")).toHaveTextContent(SESSION_ENDED_MESSAGE);
+    expect(at(router)).toBe("/login");
   });
 });
