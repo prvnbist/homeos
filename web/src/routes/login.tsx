@@ -1,7 +1,7 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useSessionState } from "../auth/useSession";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { LoginScreen } from "../auth/LoginScreen";
 import { safeRedirect } from "../auth/redirect";
-import { Banner } from "../ui/Banner";
+import { useSession, useSessionState } from "../auth/useSession";
 
 interface LoginSearch {
   /** Where to go after logging in; only paths on this site are kept. */
@@ -22,13 +22,16 @@ export const Route = createFileRoute("/login")({
   component: Login,
 });
 
-/** Placeholder until T04 brings the Log in screen. */
 function Login() {
+  const session = useSession();
   const { notice } = useSessionState();
-  return (
-    <main>
-      <h1>Log in</h1>
-      {notice && <Banner tone="error">{notice}</Banner>}
-    </main>
-  );
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+
+  async function login(username: string, code: string) {
+    await session.login(username, code);
+    await navigate({ href: safeRedirect(search.redirect) ?? "/", replace: true });
+  }
+
+  return <LoginScreen onLogin={login} notice={notice} />;
 }

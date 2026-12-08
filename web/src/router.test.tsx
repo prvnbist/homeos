@@ -24,16 +24,26 @@ const at = (router: ReturnType<typeof renderAt>["router"]) => router.state.locat
 describe("signed out", () => {
   it("sends Home to Log in without a redirect", async () => {
     const { router } = renderAt("/", { signedIn: false });
-    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByText("Log in to your household")).toBeInTheDocument();
     expect(at(router)).toBe("/login");
   });
 
   it("remembers where it was going in ?redirect=", async () => {
     // Home is the only guarded route so far; with a query it is not the default target.
     const { router } = renderAt("/?tab=x", { signedIn: false });
-    await screen.findByRole("heading", { name: "Log in" });
+    await screen.findByText("Log in to your household");
     expect(router.state.location.pathname).toBe("/login");
     expect(router.state.location.search).toEqual({ redirect: "/?tab=x" });
+  });
+
+  it("logs in through the screen and goes where it was going", async () => {
+    const { router, session } = renderAt("/?tab=x", { signedIn: false });
+    await userEvent.type(await screen.findByRole("textbox", { name: "Username" }), "test-a");
+    await userEvent.type(screen.getByRole("textbox", { name: "4-digit code" }), "1234");
+
+    expect(await screen.findByText("Signed in as Test A")).toBeInTheDocument();
+    expect(at(router)).toBe("/?tab=x");
+    expect(session.getState().member?.username).toBe("test-a");
   });
 
   it("still shows the not-found page", async () => {
@@ -72,7 +82,7 @@ describe("signed in", () => {
     const { router, storage, auth } = renderAt("/", { signedIn: true });
     await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
 
-    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByText("Log in to your household")).toBeInTheDocument();
     expect(at(router)).toBe("/login");
     expect(storage.map.size).toBe(0);
     expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
