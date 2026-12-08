@@ -10,6 +10,10 @@ const code = process.env.HOMEOS_E2E_CODE;
  *  5-try lock can never be hit, however often the suite runs. */
 const NOBODY = "e2e-nobody";
 
+// No traces in this file: a trace records what was typed, the code included. (Playwright
+// allows `trace` only at the top of a file.)
+test.use({ trace: "off" });
+
 const usernameField = (page: Page) => page.getByRole("textbox", { name: "Username" });
 const codeField = (page: Page) => page.getByRole("textbox", { name: "4-digit code" });
 const onLogin = (page: Page) => expect(page.getByText("Log in to your household")).toBeVisible();
@@ -42,6 +46,9 @@ test.describe("signed out", () => {
   });
 });
 
+// Run with --workers=1 when the variables are set. The login function mints each session
+// from a one-time token, and Supabase keeps one per user: two logins for the same member at
+// once (one per phone profile) can make the first fail with a 500 ("Couldn’t log in…").
 test.describe("a member", () => {
   test.skip(
     !username || !code,
