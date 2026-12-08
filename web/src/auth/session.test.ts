@@ -167,6 +167,50 @@ describe("logout", () => {
     expect(session.getState().member).toBeNull();
     expect(storage.getItem(MEMBER_KEY)).toBeNull();
   });
+
+  it("waits for the clean-up, and finishes even if it fails", async () => {
+    let wiped = false;
+    const { session } = fakeSession(signedInStorage(), {
+      onLogout: async () => {
+        await Promise.resolve();
+        wiped = true;
+      },
+    });
+    session.restore();
+    await session.logout();
+    expect(wiped).toBe(true);
+
+    const failing = fakeSession(signedInStorage(), {
+      onLogout: () => Promise.reject(new Error("IndexedDB gone")),
+    }).session;
+    failing.restore();
+    await failing.logout();
+    expect(failing.getState().member).toBeNull();
+  });
+});
+
+describe("expire", () => {
+  it("logs out with the message once; a second report changes nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      const onLogout = vi.fn();
+      const { session, auth } = fakeSession(signedInStorage(), { onLogout });
+      session.start(new EventTarget());
+      session.restore();
+
+      await session.expire();
+      expect(session.getState()).toEqual({ member: null, notice: SESSION_ENDED_MESSAGE });
+      // signOut fires SIGNED_OUT, which supabase-js would also send; then a second
+      // request fails the same way.
+      await vi.runAllTimersAsync();
+      await session.expire();
+      expect(auth.signOut).toHaveBeenCalledTimes(1);
+      expect(onLogout).toHaveBeenCalledTimes(1);
+      expect(session.getState().notice).toBe(SESSION_ENDED_MESSAGE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("events", () => {

@@ -6,6 +6,12 @@ import { pwaOptions } from "./src/pwa/pwaOptions.ts";
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    // Tags the saved query cache, so a new build never restores data shaped by an old one.
+    "import.meta.env.VITE_BUILD_ID": JSON.stringify(
+      process.env.VERCEL_GIT_COMMIT_SHA ?? new Date().toISOString(),
+    ),
+  },
   // routeTree.gen.ts is written by the TanStack Router plugin.
   fmt: { ignorePatterns: ["src/routeTree.gen.ts"] },
   lint: {

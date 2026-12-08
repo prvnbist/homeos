@@ -8,7 +8,7 @@
 // - Every failure is thrown as a `DataFailure` carrying a `DataError`.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LocalDate } from "../core/localDate";
-import { DataFailure, toDataError } from "./dataError";
+import { DataFailure, toDataError, type DataError } from "./dataError";
 import type { Audited } from "./models";
 import type { Table, WritableTable } from "./tables";
 
@@ -78,6 +78,9 @@ interface Options {
   /** The time writes are stamped with. Tests pass a fixed clock. */
   readonly now?: () => Date;
   readonly isOnline?: () => boolean;
+  /** Told of every request the server or the network failed, before it is thrown (the
+   *  data provider logs out on `sessionExpired`). */
+  readonly onError?: (error: DataError) => void;
 }
 
 /** A PostgREST response, as postgrest-js resolves it (it reports failures, never throws). */
@@ -88,7 +91,7 @@ interface Response<T> {
   readonly count?: number | null;
 }
 
-async function run<T>(request: PromiseLike<Response<T>>): Promise<Response<T>> {
+async function execute<T>(request: PromiseLike<Response<T>>): Promise<Response<T>> {
   let response: Response<T>;
   try {
     response = await request;
@@ -116,6 +119,15 @@ export function createDataService(options: Options): DataService {
   const { client, member } = options;
   const now = options.now ?? (() => new Date());
   const isOnline = options.isOnline ?? browserOnline;
+
+  const run = async <T>(request: PromiseLike<Response<T>>) => {
+    try {
+      return await execute(request);
+    } catch (error) {
+      if (error instanceof DataFailure) options.onError?.(error.error);
+      throw error;
+    }
+  };
 
   /** Writes are refused before sending when offline, as iOS disables the controls. */
   const requireConnection = () => {
