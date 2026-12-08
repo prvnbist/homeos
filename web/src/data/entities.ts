@@ -1,6 +1,7 @@
 // The household's deliveries, help and subscriptions with their schedule and rate
 // histories. Port of the reads in EntityRepository.swift.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { LocalDate } from "../core/localDate";
 import type { BillInput } from "../core/models";
 import type { DataService } from "./dataService";
@@ -15,6 +16,7 @@ import {
 } from "./records";
 import { ENTITY, RATE, SCHEDULE } from "./tables";
 import { useDataService } from "./useData";
+import { writing } from "./writing";
 
 export interface EntitiesSnapshot {
   /** By name. */
@@ -70,6 +72,55 @@ export function scheduleOn(snapshot: EntitiesSnapshot, entityId: string, date: L
 /** The rate in effect on `date`. */
 export function rateOn(snapshot: EntitiesSnapshot, entityId: string, date: LocalDate) {
   return inEffect(snapshot.rates, entityId, date);
+}
+
+// MARK: Writes
+
+/** The entity writes, each refreshing `entities` afterwards whether or not it succeeded. */
+export function entityWrites(service: DataService, queryClient: QueryClient) {
+  const keys = [entitiesKey(service.member.householdId)];
+  return {
+    /**
+     * Saves an entity with any new schedule or rate version, in iOS's order: the schedules
+     * of a subscription being resumed first (so its `ends_on` is never cleared without
+     * them), then the entity (the versions reference it), then the schedule, then the
+     * rate. Stops at the first refusal.
+     */
+    saveEntity: (change: {
+      entity: EntityRecord;
+      schedule?: ScheduleRecord | null;
+      rate?: RateRecord | null;
+      resumeSchedules?: readonly ScheduleRecord[];
+    }) =>
+      writing(queryClient, keys, async () => {
+        for (const version of change.resumeSchedules ?? []) await service.save(SCHEDULE, version);
+        await service.save(ENTITY, change.entity);
+        if (change.schedule) await service.save(SCHEDULE, change.schedule);
+        if (change.rate) await service.save(RATE, change.rate);
+      }),
+
+    /** Adds or corrects a rate version; the server reprices open months from its start. */
+    saveRate: (rate: RateRecord) =>
+      writing(queryClient, keys, async () => {
+        await service.save(RATE, rate);
+      }),
+
+    deleteRate: (rate: RateRecord) =>
+      writing(queryClient, keys, async () => {
+        await service.softDelete(RATE, rate);
+      }),
+
+    deleteEntity: (entity: EntityRecord) =>
+      writing(queryClient, keys, async () => {
+        await service.softDelete(ENTITY, entity);
+      }),
+  };
+}
+
+export function useEntityWrites() {
+  const service = useDataService();
+  const queryClient = useQueryClient();
+  return useMemo(() => entityWrites(service, queryClient), [service, queryClient]);
 }
 
 /** Everything bill maths needs for one entity; `entries` may hold other entities' too. */
