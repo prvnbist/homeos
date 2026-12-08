@@ -1,0 +1,10 @@
+.home {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.signedIn {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+}

@@ -6,6 +6,11 @@
 //   401 { error: "invalid" }                  wrong username or code (deliberately the same)
 //   423 { error: "locked", retry_after: N }   seconds until the lock ends
 //
+// CORS (web phase 03): browsers on the web app's origins may call this. An allowed
+// Origin gets Access-Control-Allow-Origin on every response, and its OPTIONS preflight
+// gets 204. Other origins, and callers that send no Origin (the iPhone app), get no
+// CORS headers; nothing else about the responses changes.
+//
 // login_check (SQL, service_role only) checks the bcrypt hash and counts failures. The
 // session is minted by generating a magic-link token with the admin API and verifying
 // it straight away, so no email is ever sent. SUPABASE_URL, SUPABASE_ANON_KEY and
@@ -22,6 +27,20 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
 
+// The web app: local dev and preview servers, production, and this project's previews.
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "https://homeos-ios.vercel.app",
+]);
+const PREVIEW_ORIGIN = /^https:\/\/homeos-ios-[a-z0-9-]+-prvnbist-projects\.vercel\.app$/;
+
+function allowedOrigin(req: Request): string | null {
+  const origin = req.headers.get("Origin");
+  if (origin === null) return null;
+  return ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN.test(origin) ? origin : null;
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -30,6 +49,36 @@ function json(status: number, body: unknown): Response {
 }
 
 Deno.serve(async (req) => {
+  const origin = allowedOrigin(req);
+
+  if (req.method === "OPTIONS" && origin !== null) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+        "Access-Control-Max-Age": "86400",
+        "Vary": "Origin",
+      },
+    });
+  }
+
+  let response: Response;
+  try {
+    response = await handle(req);
+  } catch (error) {
+    console.error("login failed", error);
+    response = json(500, { error: "server_error" });
+  }
+  if (origin !== null) {
+    response.headers.set("Access-Control-Allow-Origin", origin);
+    response.headers.set("Vary", "Origin");
+  }
+  return response;
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
 
   let username: unknown;
@@ -99,4 +148,4 @@ Deno.serve(async (req) => {
     expires_at: session.expires_at,
     member,
   });
-});
+}
