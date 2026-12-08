@@ -50,15 +50,21 @@ test("offline, the installed shell still opens, deep links included", async ({ p
   // The iPhone profile also shows the iOS install hint, so pick the banner by its text.
   const offlineBanner = page.getByRole("status").filter({ hasText: "You're offline" });
 
+  // Signed out, Home is Log in, which has its own offline line instead of the banner.
   await page.reload();
   await expect(page.getByRole("heading", { name: "HomeOS", level: 1 })).toBeVisible();
-  await expect(offlineBanner).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "No connection. Check your internet" }),
+  ).toBeVisible();
+  await expect(offlineBanner).toHaveCount(0);
 
   await page.goto("/anything/deep");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(offlineBanner).toBeVisible();
 
   await context.setOffline(false);
   await expect(offlineBanner).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
 test("Chrome finds nothing stopping installation", async ({ page, browserName }) => {
