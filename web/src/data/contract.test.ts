@@ -5,6 +5,7 @@
 // Everything they write belongs to a throwaway entity, soft-deleted at the end; the test
 // household's reset script removes it for good.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { QueryClient } from "@tanstack/react-query";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { createLoginApi } from "../auth/loginApi";
 import { LocalDate } from "../core/localDate";
@@ -13,6 +14,7 @@ import { DataFailure, type DataError } from "./dataError";
 import { createDataService, equals, type DataService } from "./dataService";
 import { dayEntry } from "./entryBuilder";
 import type { EntityRecord } from "./models";
+import { monthWrites } from "./month";
 import { newRate, newSettlement, type RateRecord, type SettlementRecord } from "./records";
 import { ENTITY, ENTRY, HOUSEHOLD, RATE, SETTLEMENT } from "./tables";
 
@@ -168,5 +170,26 @@ describe.skipIf(!username || !code)("contract with the dev project", () => {
       kind: "refused",
       message: "This month is settled. Unlock it to change its entries.",
     });
+  });
+
+  it("unlocks the month through the month writes, clearing the frozen bill", async () => {
+    const writes = monthWrites(service, new QueryClient());
+    const [locked] = await service.rows(SETTLEMENT, {
+      filters: [equals("entity_id", entity.id), equals("month", MONTH.toString())],
+    });
+    expect(locked?.status).toBe("settled");
+
+    settlement = await writes.setSettlementStatus("open", locked!);
+    expect(settlement).toMatchObject({
+      status: "open",
+      amountDuePaise: null,
+      settledAt: null,
+      settledBy: null,
+    });
+
+    // The month takes entries again.
+    const late = dayEntry({ entity, date: d("2026-11-11"), status: "done", rates: [] });
+    await writes.saveEntry(late);
+    await writes.removeEntry(late);
   });
 });
