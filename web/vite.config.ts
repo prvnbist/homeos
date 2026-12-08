@@ -56,13 +56,14 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     // tests/e2e is Playwright's (`vp exec playwright test`).
     exclude: ["**/node_modules/**", "tests/e2e/**"],
-    // `vp test --run --coverage`. core/ is the money logic shared with Swift and SQL, so it
-    // must stay at 90% of lines or more; the rest of src/ is reported but not held to a bar.
+    // `vp test --run --coverage`. core/ is the money logic shared with Swift and SQL, and
+    // data/ is every read and write to the server, so both must stay at 90% of lines or
+    // more; the rest of src/ is reported but not held to a bar.
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/routeTree.gen.ts"],
-      thresholds: { "src/core/**": { lines: 90 } },
+      thresholds: { "src/core/**": { lines: 90 }, "src/data/**": { lines: 90 } },
     },
   },
 });
