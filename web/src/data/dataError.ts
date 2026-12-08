@@ -99,7 +99,8 @@ export function toDataError(error: unknown, status?: number): DataError {
 /** No connection: the browser says it's offline, postgrest-js reports status 0, or
  *  `fetch` itself failed (a `TypeError` in every browser). */
 function isConnectionProblem(error: unknown, status?: number): boolean {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  // `=== false`: Node's `navigator` (contract tests) has no `onLine` at all.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   if (status === 0) return true;
   if (error instanceof TypeError) return true;
   return isAuthError(error) && error.status === 0;
