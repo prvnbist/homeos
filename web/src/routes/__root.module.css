@@ -1,0 +1,8 @@
+.banners {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.banners:not(:empty) {
+  margin-bottom: var(--space-4);
+}

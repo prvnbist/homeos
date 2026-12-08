@@ -1,0 +1,11 @@
+.frame {
+  width: 100%;
+  max-width: var(--frame-max);
+  min-height: 100dvh;
+  margin: 0 auto;
+  /* 20 / 16 / 32 as on the Home design, plus the notch and home-indicator insets. */
+  padding: calc(env(safe-area-inset-top) + var(--space-5))
+    calc(env(safe-area-inset-right) + var(--space-4))
+    calc(env(safe-area-inset-bottom) + var(--space-8))
+    calc(env(safe-area-inset-left) + var(--space-4));
+}

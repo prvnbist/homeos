@@ -38,6 +38,32 @@ supabase link --project-ref <dev-project-ref>
 supabase db push --remote
 ```
 
+## Web app
+
+`web/` is the same app as a mobile-first website that installs as a PWA: React, TypeScript, TanStack Router and Query, built with [Vite+](https://viteplus.dev) (`vp`, pnpm). Run everything from `web/`:
+
+```bash
+vp install          # dependencies
+vp dev              # dev server on :5173 (no service worker)
+vp check            # format, lint, type check
+vp test --run       # unit tests (Vitest)
+vp run build        # type check and build to web/dist
+vp preview          # serve the build, service worker included
+vp run e2e          # Playwright on iPhone 13 (WebKit) and Pixel 7 (Chromium)
+```
+
+The first e2e run needs `vp exec playwright install chromium webkit`.
+
+### Environment
+
+Copy `web/.env.example` to `web/.env.local` (git-ignored) for local runs. Only `VITE_`-prefixed variables reach the browser, so only the public Supabase URL and anon key belong there.
+
+### Deploying on Vercel
+
+- Create a Vercel project from this repo with **Root Directory** `web`. `web/vercel.json` sets the Vite framework, the `dist` output, the SPA rewrite to `index.html`, and the cache headers (`sw.js` and `index.html` revalidate on every load, `assets/` are immutable).
+- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the project's environment variables.
+- Every push gets a preview deploy. Check one with `PLAYWRIGHT_BASE_URL=<preview-url> vp run e2e`.
+
 ### iOS app
 
 To be filled in when the iOS shell phase lands.
