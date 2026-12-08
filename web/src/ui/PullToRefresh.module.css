@@ -1,0 +1,46 @@
+.container {
+  display: grid;
+}
+
+.indicator {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  transition: height 0.2s ease-out;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.5;
+}
+
+.spinner[data-ready],
+.spinner[data-spinning] {
+  opacity: 1;
+  color: var(--color-accent);
+}
+
+.spinner[data-spinning] {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

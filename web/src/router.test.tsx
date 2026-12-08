@@ -5,15 +5,19 @@ import { describe, expect, it } from "vite-plus/test";
 import { AuthProvider } from "./auth/AuthProvider";
 import { SESSION_ENDED_MESSAGE } from "./auth/session";
 import { createAppRouter } from "./router";
+import { dataHarness } from "./test/dataHarness";
 import { fakeSession, memoryStorage, signedInStorage } from "./test/fakeSession";
 
 function renderAt(path: string, { signedIn }: { signedIn: boolean }) {
-  const { session, auth, storage } = fakeSession(signedIn ? signedInStorage() : memoryStorage());
+  const data = dataHarness();
+  const { session, auth, storage } = fakeSession(signedIn ? signedInStorage() : memoryStorage(), {
+    onLogout: data.onLogout,
+  });
   session.restore();
   const router = createAppRouter(session, createMemoryHistory({ initialEntries: [path] }));
   render(
     <AuthProvider session={session} router={router}>
-      <RouterProvider router={router} />
+      {data.wrap(<RouterProvider router={router} />)}
     </AuthProvider>,
   );
   return { router, session, auth, storage };

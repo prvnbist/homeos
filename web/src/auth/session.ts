@@ -41,6 +41,9 @@ export interface SessionStore {
   readonly login: (username: string, code: string) => Promise<CurrentMember>;
   /** Ends the session on this device. Works offline. */
   readonly logout: () => Promise<void>;
+  /** Ends the session because the server refused it, with the message for Log in. Does
+   *  nothing when already signed out, so a second report changes nothing. */
+  readonly expire: () => Promise<void>;
   /** Listens for supabase-js signing out and for other tabs logging in or out. Returns the
    *  function that stops listening. */
   readonly start: (events?: EventTarget) => () => void;
@@ -53,8 +56,8 @@ export interface SessionOptions {
   authStorageKey: string;
   loginApi: LoginApi;
   isOnline?: () => boolean;
-  /** Runs after every logout, for example to clear the query cache. */
-  onLogout?: () => void;
+  /** Runs after every logout, for example to clear the query cache; logout waits for it. */
+  onLogout?: () => void | Promise<void>;
 }
 
 function readJson(storage: KeyValueStorage, key: string): unknown {
@@ -114,7 +117,11 @@ export function createSessionStore(options: SessionOptions): SessionStore {
     // State first, so the SIGNED_OUT that signOut fires is seen as already handled.
     setState({ member: null, notice });
     await clear();
-    options.onLogout?.();
+    try {
+      await options.onLogout?.();
+    } catch {
+      // The session is already gone; a failed clean-up mustn't keep the member signed in.
+    }
   }
 
   /** The stored member, if the stored session is there too. Reads only. */
@@ -193,6 +200,7 @@ export function createSessionStore(options: SessionOptions): SessionStore {
     restore,
     login,
     logout: () => signOut(null),
+    expire: () => (state.member ? signOut(SESSION_ENDED_MESSAGE) : Promise.resolve()),
     start,
   };
 }
